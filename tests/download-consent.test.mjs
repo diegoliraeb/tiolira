@@ -32,3 +32,11 @@ test('non-3MF formats do not promise a cryptographic tracking code; all supporte
  for(const lang of ['pt','en','es','fr']){assert.deepEqual(Object.keys(downloadConsentCopies[lang]),Object.keys(downloadConsentCopies.pt));assert.match(downloadConsentHtml({product,file,lang,nonce:'test'}),new RegExp('lang="'+lang+'"'));}
  assert.equal(downloadLanguage({headers:{host:'example.test',referer:'https://evil.test/fr/clube'}},url),'pt');
 });
+
+test('homologation notice appears before acceptance for subscriber downloads in every language',()=>{
+ for(const [lang,phrase] of [['pt','ainda não foi testada'],['en','not yet been tested'],['es','aún no se ha probado'],['fr','pas encore été testée']]){
+  const html=downloadConsentHtml({product:{...product,access:'subscribers',inHomologation:true},file,lang,nonce:'test'});
+  assert.match(html,new RegExp(phrase));assert.ok(html.indexOf(phrase)<html.indexOf('name="accepted"'));
+  assert.doesNotMatch(downloadConsentHtml({product,file,lang,nonce:'test'}),new RegExp(phrase));
+ }
+});

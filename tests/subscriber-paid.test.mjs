@@ -143,3 +143,17 @@ test('checkout checks server membership before new or reused Asaas/PayPal orders
   globalThis.fetch=fetch0;for(const k of Object.keys(process.env))if(!(k in env))delete process.env[k];Object.assign(process.env,env);await rm(dir,{recursive:true,force:true});
  }
 });
+
+test('homologation is subscriber-only and survives catalog and club delivery',()=>{
+ const draft=productAvailability({...product,subscriberPurchaseOnly:false},'subscribers-homologation');
+ assert.equal(draft.access,'subscribers');assert.equal(draft.inHomologation,true);assert.equal(draft.priceCents,0);
+ assert.equal(productSchema.safeParse(draft).success,true);
+ assert.equal(productSchema.safeParse({...draft,access:'site'}).success,false);
+ assert.equal(canDownloadProduct(draft,{annual:false}),false);
+ assert.equal(canDownloadProduct(draft,{annual:true}),true);
+ const catalog={...data,products:[draft]};
+ assert.equal(publicCatalog(catalog).products[0].inHomologation,true);
+ assert.equal(clubProducts(catalog,new Set(),false)[0].downloadUrl,null);
+ assert.ok(clubProducts(catalog,new Set(),true)[0].downloadUrl);
+ assert.equal(productAvailability(draft,'subscribers').inHomologation,false);
+});
