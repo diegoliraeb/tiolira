@@ -7,6 +7,7 @@ import {applicationSchema} from './schema.mjs';
 import {normalizeStoreLocation} from './geography.mjs';
 import {getCatalog,updateRecord,readRecord} from './store.mjs';
 import {partnerEmail} from './partners.mjs';
+import {memberSalesChannels} from '../lib/sales-channels.mjs';
 
 const fields=['name','countryCode','stateId','stateCode','cityId','region','city','state','country','whatsapp','website','instagram','description','delivery','serviceArea','partnershipConsent'];
 const pick=source=>Object.fromEntries(fields.filter(key=>source[key]!==undefined).map(key=>[key,source[key]]));
@@ -14,7 +15,7 @@ const listing=(member,data)=>data.stores.find(s=>(member.storeId&&s.id===member.
 export function partnerProfile(member,data){
  const store=listing(member,data);
  const profile={...pick(member),...pick(store||{}),...(member.profilePending||{}),id:member.id,email:member.email,createdAt:member.createdAt,logo:member.profilePending?.logo??store?.logo??member.directoryProfile?.logo??''};
- return {...profile,instagram:partnerInstagram(profile),cpfCnpj:member.cpfCnpj||''};
+ return {...profile,instagram:partnerInstagram(profile),cpfCnpj:member.cpfCnpj||'',salesChannels:memberSalesChannels({...member,instagram:partnerInstagram(profile)})};
 }
 const profileSchema=applicationSchema.omit({email:true,consent:true,productIds:true,honeypot:true,password:true,directoryConsent:true}).extend({
  cpfCnpj:z.string().max(18).transform(value=>value.replace(/[.\/\-\s]/g,'')).refine(value=>!value||validBillingDocument(value),BILLING_DOCUMENT_ERROR).optional(),

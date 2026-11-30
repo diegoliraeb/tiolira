@@ -1,0 +1,12 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {channelKey} from '../lib/sales-channels.mjs';
+
+export default function AdminSalesChannels({preview}){
+ const [rows,setRows]=useState([]),[query,setQuery]=useState(''),[loading,setLoading]=useState(false),[error,setError]=useState('');
+ async function load(){setLoading(true);setError('');try{const response=await fetch('/api/admin/sales-channels',{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error(data.error||'Não foi possível consultar os canais.');setRows(data.channels||[])}catch(e){setError(e.message)}finally{setLoading(false)}}
+ useEffect(()=>{if(!preview)load()},[preview]);
+ const key=channelKey(query),matches=query.trim()?rows.filter(row=>row.key.includes(key)||row.url.toLowerCase().includes(query.trim().toLowerCase())||row.name.toLowerCase().includes(query.trim().toLowerCase())):[];
+ const date=value=>value?new Date(value).toLocaleDateString('pt-BR',{timeZone:'America/Maceio'}):'—';
+ return <section className="admin-sales-channels"><div className="admin-sales-channels-heading"><div><h2>Consultar canal de venda</h2><p>Busque por @usuário ou link do Instagram, Shopee, Mercado Livre e outros canais cadastrados pelos parceiros.</p></div><button type="button" className="button outline" disabled={loading||preview} onClick={load}>{loading?'Atualizando…':'Atualizar'}</button></div><label>Canal ou perfil<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="@usuario ou link da loja" autoCapitalize="none" spellCheck={false}/></label>{error&&<p className="error-text" role="alert">{error}</p>}{query.trim()&&<div role="status" className="admin-channel-results">{matches.length?matches.map(row=><article key={`${row.memberId}:${row.key}`}><strong>{row.platform} · {row.name}</strong><a href={row.url} target="_blank" rel="noopener noreferrer">{row.url}</a><small>{row.email}</small><span className={row.active?'active':'inactive'}>{row.active?'Assinatura ativa':'Sem assinatura ativa'} · validade: {date(row.validUntil)}</span><small>{row.key===key?'Canal cadastrado correspondente à busca.':'Resultado parcial: confira o endereço completo.'}</small></article>):!loading&&<p>Nenhum canal cadastrado corresponde à busca.</p>}</div>}<p className="field-help">Canais informados pelo parceiro. O vínculo no cadastro não comprova que ele controla a conta. Uma assinatura inativa não invalida licenças de obras compradas avulsamente.</p></section>;
+}

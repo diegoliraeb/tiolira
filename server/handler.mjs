@@ -42,6 +42,7 @@ import {shop,checkout,quoteCheckout,refreshOrder,paymentDetails,memberLicenses,d
 import {financialOverview} from './financial-overview.mjs';
 import {configurePurchaseEmailWebhook,checkAsaasConnection} from './asaas.mjs';
 import {updatePartnerProfile,partnerProfile,updateBillingDocument} from './partner-profile.mjs';
+import {updateSalesChannels,adminSalesChannelReport} from './sales-channels.mjs';
 import {registerPartner,joinPartnerNetwork} from './partners.mjs';
 import {clubDashboard,clubProducts,issueLicense,couponSchema,requestPasswordReset,resetPassword} from './club.mjs';
 import {readClickCounts,recordProductClick} from './product-clicks.mjs';
@@ -89,6 +90,7 @@ export default async function handler(req,res){
   }
   if(method==='GET'&&route==='admin/subscriber-welcome'){await requireAdmin(req);return json(res,200,await subscriberWelcomeReport());}
   if(method==='GET'&&route==='admin/maker-subscriptions'){await requireAdmin(req);return json(res,200,await subscriptionReport());}
+  if(method==='GET'&&route==='admin/sales-channels'){await requireAdmin(req);return json(res,200,await adminSalesChannelReport(await subscriptionReport()));}
   if(method==='GET'&&route==='club/maker-subscription/license'){
    const member=await requireClub(req);await rateLimit(req,'maker-license-pdf',20,60_000,member.id);const license=await annualLicense(member);if(url.searchParams.get('format')==='json'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{license:{code:license.code,status:license.status,validUntil:license.validUntil}});}const pdf=await purchaseLicensePdf(license);res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition','attachment; filename="licenca-anual-makerworld.pdf"');return res.end(Buffer.from(pdf));
   }
@@ -243,6 +245,7 @@ export default async function handler(req,res){
    return json(res,200,{license:await issueProductCommercialLicense(member,input.productId)});
   }
   if(method==='PUT'&&route==='club/billing-document'){const member=await requireClub(req);await rateLimit(req,'billing-document',20,600_000,member.id);return json(res,200,await updateBillingDocument(member,input));}
+  if(method==='PUT'&&route==='club/sales-channels'){const member=await requireClub(req);await rateLimit(req,'sales-channels',15,600_000,member.id);return json(res,200,{salesChannels:await updateSalesChannels(member,input)});}
   if(method==='PUT'&&route==='club/profile'){
    const member=await requireClub(req);
    await rateLimit(req,'profile-save',20,600_000,member.id);
