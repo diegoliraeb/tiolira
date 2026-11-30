@@ -29,9 +29,11 @@ test('public directory considers country, state and multiple delivery cities wit
  assert.equal(servesLocation({city:'Maceió',state:'Alagoas',country:'Brasil'},maceio),true);
 });
 test('admin filters combine approval and region, state, city and accent-insensitive text',()=>{
- const store={name:'Oficina',city:'Maceió',state:'Alagoas',country:'Brasil',status:'pending'};
+ const store={name:'Oficina',email:'Oficina.Exemplo@gmail.com',city:'Maceió',state:'Alagoas',country:'Brasil',status:'pending'};
  assert.equal(storeCountry(store),'BR');assert.equal(brazilState(store).region,'Nordeste');
  assert.equal(matchesAdminStore(store,{status:'pending',region:'Nordeste',state:'BR:AL',city:'maceio',query:'oficina'}),true);
+ assert.equal(matchesAdminStore(store,{status:'pending',region:'Nordeste',state:'BR:AL',city:'maceio',query:'exemplo@GMAIL.COM'}),true);
+ assert.equal(matchesAdminStore(store,{status:'approved',query:'exemplo@gmail.com'}),false);
  for(const filters of [{status:'approved'},{region:'Sul'},{state:'BR:PE'},{city:'Recife'},{query:'inexistente'}])assert.equal(matchesAdminStore(store,filters),false);
 });
 test('service area requires cities and validates empty scopes',()=>{
