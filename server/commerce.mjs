@@ -58,8 +58,9 @@ export function quoteCart(data,input,owned=new Set(),annual=false){
    if(selection.id===PREMIUM_PACK_ID){
     const products=premiumPackMembers(data.products);
     if(products.length!==10||products.some(p=>!p.subscriberPurchaseOnly||!canPurchaseProduct(p,data,annual)))fail('O pack Premium ainda não está disponível para compra.');
-    if(products.every(p=>owned.has(p.id)))fail('Você já possui todas as caixinhas Premium.');
-    products.forEach(p=>included.add(p.id));items.push({kind:'collection',id:PREMIUM_PACK_ID,name:'Pack Caixas Premium · Click Sanctis I',priceCents:premiumPackPrice(products),products:products.map(p=>({id:p.id,name:p.name}))});
+    const remaining=products.filter(p=>!owned.has(p.id));
+    if(!remaining.length)fail('Você já possui todas as caixinhas Premium.');
+    remaining.forEach(p=>included.add(p.id));items.push({kind:'collection',id:PREMIUM_PACK_ID,name:'Pack Caixas Premium · Click Sanctis I',priceCents:premiumPackPrice(remaining),products:remaining.map(p=>({id:p.id,name:p.name}))});
     continue;
    }
    const c=data.collections.find(c=>c.id===selection.id&&c.published&&!c.free&&!c.comingSoon&&c.priceCents>0);
@@ -88,7 +89,7 @@ export async function shop(member){
  const products=data.products.filter(p=>canPurchaseProduct(p,data,annual)||owned.has(p.id)&&p.published&&!p.exclusive&&['site','paid','subscribers'].includes(p.access)&&hasProductFiles(p)&&data.collections.some(c=>c.id===p.collection&&c.published)).map(p=>({id:p.id,name:p.name,translations:p.translations,image:p.image,collection:p.collection,priceCents:p.priceCents,subscriberPurchaseOnly:Boolean(p.subscriberPurchaseOnly),includedInSubscription:isSubscriptionProduct(p),subscriptionAccess:isSubscriptionProduct(p)&&annual&&!owned.has(p.id),owned:owned.has(p.id),printProfiles:publicPrintProfiles(p,canDownloadProduct(p,{owned:owned.has(p.id),annual})),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id),annual})?`/api/download?id=${encodeURIComponent(p.id)}`:null}));
  const collections=data.collections.filter(c=>c.published&&!c.free&&!c.comingSoon&&c.priceCents>0).flatMap(c=>{const members=data.products.filter(p=>p.collection===c.id&&p.published);return members.length&&members.every(p=>canPurchaseProduct(p,data,annual))?[{id:c.id,name:c.name,translations:c.translations,image:collectionCover(c),priceCents:c.priceCents,productIds:members.map(p=>p.id),owned:members.every(p=>owned.has(p.id))}]:[]});
  const premium=premiumPackMembers(data.products);
- if(annual&&premium.length===10&&premium.every(p=>p.subscriberPurchaseOnly&&canPurchaseProduct(p,data,annual)))collections.push({id:PREMIUM_PACK_ID,name:'Pack Caixas Premium · Click Sanctis I',collection:premium[0].collection,image:premium[0].image,priceCents:premiumPackPrice(premium),productIds:premium.map(p=>p.id),owned:premium.every(p=>owned.has(p.id)),subscriberPurchaseOnly:true,premiumPack:true});
+ if(annual&&premium.length===10&&premium.every(p=>p.subscriberPurchaseOnly&&canPurchaseProduct(p,data,annual))){const remaining=premium.filter(p=>!owned.has(p.id));if(remaining.length)collections.push({id:PREMIUM_PACK_ID,name:'Pack Caixas Premium · Click Sanctis I',collection:premium[0].collection,image:premium[0].image,priceCents:premiumPackPrice(remaining),productIds:remaining.map(p=>p.id),alreadyOwnedCount:premium.length-remaining.length,owned:false,subscriberPurchaseOnly:true,premiumPack:true});}
  return {products,collections,subscriberDiscountActive:annual,natalCampaign:memberNatalState(orders,member.id,baseData),orders:orders.filter(o=>o.memberId===member.id&&currentOrderEnvironment(o)).map(o=>safeOrder(o,orders)).reverse(),currency,paymentProvider:currency==='USD'?'paypal':'asaas',paymentsReady:currency==='USD'?paypalReady():paymentsReady()};
 }
 export async function memberOwnedIds(member){return ownedIds(state((await readRecord(KEY))?.data).orders,member.id);}
