@@ -12,6 +12,7 @@ import {validBillingDocument,BILLING_DOCUMENT_ERROR} from '../lib/billing-docume
 import {hasProductFiles,publicPrintProfiles} from '../lib/print-profiles.mjs';
 import {cartSchema} from '../lib/cart-schema.mjs';
 import {FAMILY_COLLECTION_ID} from '../lib/family-discount.mjs';
+import {PREMIUM_PACK_ID,premiumPackMembers,premiumPackPrice} from '../lib/click-sanctis-premium-pack.mjs';
 import {checkoutFingerprint} from './checkout-fingerprint.mjs';
 import {collectionCover} from '../lib/collection-covers.mjs';
 import {internationalBuyer,marketCatalog,paypalApprovalUrl} from '../lib/international-pricing.mjs';
@@ -36,11 +37,12 @@ export const isPaidProduct=p=>p.access==='paid'||Number(p.priceCents)>0;
 export const canPurchaseProduct=(p,data,annual=false)=>Boolean((!p.subscriberPurchaseOnly||annual)&&p.published&&!p.exclusive&&p.access==='paid'&&hasProductFiles(p)&&p.priceCents>0&&data.collections.some(c=>c.id===p.collection&&c.published&&!c.free&&!c.comingSoon));
 export function assertCollectionsReleased(data,selections){
  const preparing=new Set(data.collections.filter(c=>c.comingSoon).map(c=>c.id));
- if(selections.some(item=>preparing.has(item.kind==='collection'?item.id:data.products.find(p=>p.id===item.id)?.collection)))fail('Esta coleção está em preparação. As compras estarão disponíveis após o lançamento.',409);
+ if(selections.some(item=>preparing.has(item.kind==='collection'?(item.id===PREMIUM_PACK_ID?premiumPackMembers(data.products)[0]?.collection:item.id):data.products.find(p=>p.id===item.id)?.collection)))fail('Esta coleção está em preparação. As compras estarão disponíveis após o lançamento.',409);
 }
 export function ownedIds(orders,memberId){const current=orders.filter(currentOrderEnvironment);return new Set(current.filter(o=>o.memberId===memberId&&paid(o)).flatMap(o=>o.productIds.filter(id=>natalProductAccess(o,id,current))));}
 export function assertSubscriberPurchases(data,selections,annual=false){
  if(annual)return;
+ if(selections.some(s=>s.kind==='collection'&&s.id===PREMIUM_PACK_ID))fail('O pack Premium é exclusivo para assinantes. Ative sua assinatura para comprar.',403);
  const restricted=data.products.filter(p=>p.subscriberPurchaseOnly);
  if(selections.some(s=>restricted.some(p=>s.kind==='collection'?p.collection===s.id&&p.published:p.id===s.id)))fail('Esta obra é paga e exclusiva para assinantes. Ative sua assinatura para comprar.',403);
 }
@@ -53,6 +55,13 @@ export function quoteCart(data,input,owned=new Set(),annual=false){
   const key=selection.kind+':'+selection.id;if(seen.has(key))continue;seen.add(key);
   if(selection.kind==='collection'){
    if(selection.quantity!==1)fail('A coleção completa permite apenas uma unidade por compra.');
+   if(selection.id===PREMIUM_PACK_ID){
+    const products=premiumPackMembers(data.products);
+    if(products.length!==10||products.some(p=>!p.subscriberPurchaseOnly||!canPurchaseProduct(p,data,annual)))fail('O pack Premium ainda não está disponível para compra.');
+    if(products.every(p=>owned.has(p.id)))fail('Você já possui todas as caixinhas Premium.');
+    products.forEach(p=>included.add(p.id));items.push({kind:'collection',id:PREMIUM_PACK_ID,name:'Pack Caixas Premium · Click Sanctis I',priceCents:premiumPackPrice(products),products:products.map(p=>({id:p.id,name:p.name}))});
+    continue;
+   }
    const c=data.collections.find(c=>c.id===selection.id&&c.published&&!c.free&&!c.comingSoon&&c.priceCents>0);
    const products=data.products.filter(p=>p.collection===selection.id&&p.published);
    if(!c||!products.length||products.some(p=>!canPurchaseProduct(p,data,annual)))fail('A coleção ainda não está disponível para compra.');
@@ -78,6 +87,8 @@ export async function shop(member){
  const annual=(await subscriptionDashboard(member)).active;
  const products=data.products.filter(p=>canPurchaseProduct(p,data,annual)||owned.has(p.id)&&p.published&&!p.exclusive&&['site','paid','subscribers'].includes(p.access)&&hasProductFiles(p)&&data.collections.some(c=>c.id===p.collection&&c.published)).map(p=>({id:p.id,name:p.name,translations:p.translations,image:p.image,collection:p.collection,priceCents:p.priceCents,subscriberPurchaseOnly:Boolean(p.subscriberPurchaseOnly),includedInSubscription:isSubscriptionProduct(p),subscriptionAccess:isSubscriptionProduct(p)&&annual&&!owned.has(p.id),owned:owned.has(p.id),printProfiles:publicPrintProfiles(p,canDownloadProduct(p,{owned:owned.has(p.id),annual})),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id),annual})?`/api/download?id=${encodeURIComponent(p.id)}`:null}));
  const collections=data.collections.filter(c=>c.published&&!c.free&&!c.comingSoon&&c.priceCents>0).flatMap(c=>{const members=data.products.filter(p=>p.collection===c.id&&p.published);return members.length&&members.every(p=>canPurchaseProduct(p,data,annual))?[{id:c.id,name:c.name,translations:c.translations,image:collectionCover(c),priceCents:c.priceCents,productIds:members.map(p=>p.id),owned:members.every(p=>owned.has(p.id))}]:[]});
+ const premium=premiumPackMembers(data.products);
+ if(annual&&premium.length===10&&premium.every(p=>p.subscriberPurchaseOnly&&canPurchaseProduct(p,data,annual)))collections.push({id:PREMIUM_PACK_ID,name:'Pack Caixas Premium · Click Sanctis I',collection:premium[0].collection,image:premium[0].image,priceCents:premiumPackPrice(premium),productIds:premium.map(p=>p.id),owned:premium.every(p=>owned.has(p.id)),subscriberPurchaseOnly:true,premiumPack:true});
  return {products,collections,subscriberDiscountActive:annual,natalCampaign:memberNatalState(orders,member.id,baseData),orders:orders.filter(o=>o.memberId===member.id&&currentOrderEnvironment(o)).map(o=>safeOrder(o,orders)).reverse(),currency,paymentProvider:currency==='USD'?'paypal':'asaas',paymentsReady:currency==='USD'?paypalReady():paymentsReady()};
 }
 export async function memberOwnedIds(member){return ownedIds(state((await readRecord(KEY))?.data).orders,member.id);}
