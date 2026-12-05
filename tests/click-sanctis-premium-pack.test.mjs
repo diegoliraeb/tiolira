@@ -26,6 +26,10 @@ test('Premium pack has exactly ten paid boxes, then stacks the existing subscrib
  assert.equal(oneOwned.overlap.length,0);
  assert.equal(oneOwned.totalCents,5139);
  assert.equal(discountQuote(oneOwned,'',[],Date.now(),undefined,undefined,true).totalCents,4625);
+ const appearedOwned=quoteCart(data,pack,new Set(['box-0']),true);
+ assert.equal(appearedOwned.productIds.length,9);
+ assert.equal(appearedOwned.totalCents,4779);
+ assert.equal(discountQuote(appearedOwned,'',[],Date.now(),undefined,undefined,true).totalCents,4301);
  const nineOwned=quoteCart(data,pack,new Set(products.slice(1).map(p=>p.id)),true);
  assert.deepEqual(nineOwned.productIds,['box-0']);
  assert.equal(discountQuote(nineOwned,'',[],Date.now(),undefined,undefined,true).totalCents,802);
