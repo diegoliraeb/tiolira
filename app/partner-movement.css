@@ -86,6 +86,7 @@
 .partner-movement .shop-bundle-suggestion p{font-size:14px;line-height:1.5;margin:4px 0}
 .partner-movement .shop-bundle-suggestion small{display:block;font-size:12px;line-height:1.5;margin-top:6px}
 .partner-movement .shop-bundle-suggestion>.button{font-size:12px;padding:12px 16px}
+.partner-movement .premium-pack-note{display:block;color:#30553d;font-size:13px;font-weight:700;line-height:1.45;margin:4px 0 8px}
 @media(max-width:700px){.partner-movement .shop-bundle-suggestion{flex-wrap:wrap}.partner-movement .shop-bundle-suggestion>img{width:72px}.partner-movement .shop-bundle-suggestion>.button{width:100%}.partner-movement .shop-bundle-suggestions{padding:14px}}
 
 /* The cart stays attached to the viewport, independently of promotion cards. */
