@@ -4,6 +4,7 @@ import {clubCampaignReport,prepareClubCampaign,releaseClubCampaign,pauseClubCamp
 import {issueProductCommercialLicense,adminCommercialRights} from './commercial-rights.mjs';
 import {subscriberGroup} from './subscriber-group.mjs';
 import {readPoll,votePoll} from './click-sanctis-poll.mjs';
+import {readPoll3,votePoll3} from './click-sanctis-poll-3.mjs';
 import {pauseMakerworldLinks} from './makerworld-pause.mjs';
 import {correctMemberEmail,inspectAnnualPayment,recordDirectAnnualPayment,activateManualAnnual,searchAnnualMembers} from './admin-member-support.mjs';
 import {submitMakerworldLink,withdrawMakerworldLink,reviewMakerworldLink,makerworldLinksReport} from './makerworld-links.mjs';
@@ -156,11 +157,13 @@ export default async function handler(req,res){
   if(['GET','HEAD'].includes(method)&&route==='media')return await serveCatalogImage(url.searchParams.get('path'),res,undefined,{head:method==='HEAD'});
   if(['GET','POST'].includes(method)&&route==='download'){const member=await requireClub(req);await rateLimit(req,'file-download',120,600_000,member.id);await safelyAttributeBanner(req,member);const {data}=await getCatalog();return await handleDownloadConsent({req,res,url,member,data});}
   if(method==='GET'&&route==='polls/click-sanctis')return json(res,200,await readPoll(req,res));
+  if(method==='GET'&&route==='polls/click-sanctis-3')return json(res,200,await readPoll3(req,res));
   if(!['POST','PUT','DELETE'].includes(method))fail('Rota não encontrada.',404);
   assertOrigin(req);
   const input=await body(req,route);
   if(method==='POST'&&route==='admin/download-traces/inspect'){await requireAdmin(req);await rateLimit(req,'download-trace-inspect',30,60_000);return json(res,200,await lookupTrace(input));}
   if(method==='POST'&&route==='polls/click-sanctis')return json(res,200,await votePoll(req,res,input));
+  if(method==='POST'&&route==='polls/click-sanctis-3')return json(res,200,await votePoll3(req,res,input));
   if(method==='POST'&&route==='club/print-rewards/claim'){const member=await requireClub(req);await rateLimit(req,'print-reward-claim',10,60_000,member.id);return json(res,200,await claimPrintReward(member,input));}
   if(method==='POST'&&route==='club/print-rewards/photo'){const member=await requireClub(req);await rateLimit(req,'print-reward-photo',30,600_000,member.id);return json(res,200,await uploadPrintRewardPhoto(member,input));}
   if(method==='POST'&&route==='club/print-rewards/submit'){const member=await requireClub(req);await rateLimit(req,'print-reward-submit',10,60_000,member.id);return json(res,200,await submitPrintReward(member,input));}
