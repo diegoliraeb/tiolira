@@ -49,6 +49,42 @@ export async function correctMemberEmail(admin,input){
   return {ok:true,member:{id:m.id,name:m.name,email:m.email},emailStatus:'sent'};
  });
 }
+const mergeSchema=z.object({sourceMemberId:z.string().uuid(),duplicateMemberId:z.string().uuid(),requestId:z.string().uuid(),confirmed:z.literal(true)});
+export async function mergeDuplicateMember(admin,input){
+ const p=mergeSchema.parse(input);
+ if(p.sourceMemberId===p.duplicateMemberId)fail('Selecione dois cadastros diferentes.',400);
+ const [first,second]=[p.sourceMemberId,p.duplicateMemberId].sort();
+ return withMembershipLock(first,()=>withMembershipLock(second,async()=>{
+  const record=(await readRecord(MEMBERS))?.data;
+  const previous=record?.accountMerges?.find(x=>x.id===p.requestId);
+  if(previous){if(previous.sourceMemberId!==p.sourceMemberId||previous.duplicateMemberId!==p.duplicateMemberId)fail('Solicitação já usada para outra união.');return {ok:true,member:record.members.find(m=>m.id===p.sourceMemberId),alreadyApplied:true};}
+  const source=record?.members?.find(m=>m.id===p.sourceMemberId),duplicate=record?.members?.find(m=>m.id===p.duplicateMemberId);
+  if(!source||!duplicate)fail('Um dos cadastros não foi encontrado. Atualize a página.',404);
+  const normalized=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const phone=v=>String(v||'').replace(/\D/g,'');
+  if(normalized(source.name)!==normalized(duplicate.name)||phone(source.whatsapp)&&phone(duplicate.whatsapp)&&phone(source.whatsapp)!==phone(duplicate.whatsapp))fail('Os dados pessoais não coincidem. A união exige conferência manual.');
+  if(!duplicate.hash)fail('A conta do e-mail correto ainda não tem senha. Defina o acesso antes de unir as contas.');
+  const catalog=(await readRecord('catalog.json'))?.data;
+  const listing=catalog?.stores?.find(s=>s.id===source.id||s.email?.toLowerCase()===source.email.toLowerCase());
+  if(!listing||listing.email?.toLowerCase()!==duplicate.email.toLowerCase())fail('O e-mail da loja precisa estar corrigido e vinculado ao cadastro com assinatura.');
+  if(catalog.stores.some(s=>s.id!==listing.id&&(s.id===duplicate.id||s.email?.toLowerCase()===duplicate.email.toLowerCase())))fail('O novo cadastro possui outra loja. Confira antes de unir.');
+  const keys=[['maker-license-purchases.json','purchases'],['maker-subscriptions.json','subscriptions'],['commerce.json','orders'],['partner-collection-access.json','grants'],['makerworld-links.json','requests']];
+  for(const [key,field] of keys){const d=(await readRecord(key))?.data;if(d?.[field]?.some(row=>row.memberId===duplicate.id))fail('A conta Gmail já possui histórico financeiro ou licenças. A união automática foi interrompida.');}
+  const sourceSubscription=await subscriptionDashboard(source),duplicateSubscription=await subscriptionDashboard(duplicate);
+  if(!sourceSubscription.active||duplicateSubscription.active)fail('A assinatura não está somente na conta antiga. Atualize e confira antes de unir.');
+  const merged=await updateRecord(MEMBERS,d=>{
+   if(d.accountMerges?.some(x=>x.id===p.requestId))return d;
+   const a=d.members.find(m=>m.id===source.id),b=d.members.find(m=>m.id===duplicate.id);
+   if(!a||!b||a.email!==source.email||b.email!==duplicate.email||b.hash!==duplicate.hash)fail('Os cadastros mudaram. Recarregue antes de unir.');
+   a.email=b.email;a.hash=b.hash;a.version=randomUUID();delete a.emailVerification;delete a.passwordReset;delete a.temporaryPassword;
+   if(!a.storeId)a.storeId=listing.id;
+   d.members=d.members.filter(m=>m.id!==b.id);
+   (d.accountMerges||=[]).push({id:p.requestId,sourceMemberId:a.id,duplicateMemberId:b.id,oldEmail:source.email,newEmail:b.email,actor:admin.email,at:new Date().toISOString()});
+   return d;
+  });
+  return {ok:true,member:{id:source.id,name:source.name,email:duplicate.email},validUntil:sourceSubscription.validUntil,alreadyApplied:false};
+ }));
+}
 const receiptSchema=z.object({memberId:z.string().uuid(),confirmed:z.literal(true),reference:z.string().trim().min(10).max(150),paymentDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),valueCents:z.literal(4990)});
 const cashPaid=p=>(p.billingType==='RECEIVED_IN_CASH'||p.status==='RECEIVED_IN_CASH')&&['RECEIVED','CONFIRMED','RECEIVED_IN_CASH'].includes(p.status);
 export async function recordDirectAnnualPayment(admin,input){

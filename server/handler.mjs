@@ -6,7 +6,7 @@ import {subscriberGroup} from './subscriber-group.mjs';
 import {readPoll,votePoll} from './click-sanctis-poll.mjs';
 import {readPoll3,votePoll3} from './click-sanctis-poll-3.mjs';
 import {pauseMakerworldLinks} from './makerworld-pause.mjs';
-import {correctMemberEmail,inspectAnnualPayment,recordDirectAnnualPayment,activateManualAnnual,searchAnnualMembers} from './admin-member-support.mjs';
+import {correctMemberEmail,mergeDuplicateMember,inspectAnnualPayment,recordDirectAnnualPayment,activateManualAnnual,searchAnnualMembers} from './admin-member-support.mjs';
 import {submitMakerworldLink,withdrawMakerworldLink,reviewMakerworldLink,makerworldLinksReport} from './makerworld-links.mjs';
 import {annualMigrationPreview,migrateAnnual} from './maker-asaas-annual.mjs';
 import {sendRenewalNotice} from './maker-renewals.mjs';
@@ -236,6 +236,7 @@ export default async function handler(req,res){
   if(method==='POST'&&route==='admin/maker-subscriptions/member-search'){await requireAdmin(req);await rateLimit(req,'annual-member-search',60,60_000);return json(res,200,await searchAnnualMembers(input));}
   if(method==='POST'&&route==='admin/maker-subscriptions/manual-activation'){const admin=await requireAdmin(req);await rateLimit(req,'annual-manual-activation',10,60_000);return json(res,200,await activateManualAnnual(admin,input));}
   if(method==='POST'&&route==='admin/member-email'){const admin=await requireAdmin(req);await rateLimit(req,'member-email-support',10,60_000);return json(res,200,await correctMemberEmail(admin,input));}
+  if(method==='POST'&&route==='admin/member-merge'){const admin=await requireAdmin(req);await rateLimit(req,'member-merge',5,60_000);return json(res,200,await mergeDuplicateMember(admin,input));}
   if(method==='POST'&&route==='admin/maker-subscriptions/inspect'){await requireAdmin(req);await rateLimit(req,'annual-inspect',10,60_000);return json(res,200,await inspectAnnualPayment(input.memberId));}
   if(method==='POST'&&route==='admin/maker-subscriptions/direct-receipt'){const admin=await requireAdmin(req);await rateLimit(req,'annual-direct-receipt',10,60_000);return json(res,200,await recordDirectAnnualPayment(admin,input));}
   if(method==='POST'&&route==='admin/maker-subscriptions/annual'){await requireAdmin(req);await rateLimit(req,'maker-annual-migration',30,60_000);return json(res,200,input.preview===true?await annualMigrationPreview():await migrateAnnual(String(input.memberId||'')));}
