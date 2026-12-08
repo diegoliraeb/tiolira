@@ -5,8 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {readRecord,writeRecord,updateRecord} from '../server/store.mjs';
-import {campaignAudience,prepareClubCampaign,releaseClubCampaign,runClubCampaign,clubCampaignReport,campaignVisit,campaignUnsubscribe,campaignConversions} from '../server/club-campaigns.mjs';
+import {campaignAudience,pendingPaymentAudience,prepareClubCampaign,releaseClubCampaign,runClubCampaign,clubCampaignReport,campaignVisit,campaignUnsubscribe,campaignConversions} from '../server/club-campaigns.mjs';
 import {campaignEmail} from '../server/club-campaign-email.mjs';
+import {pendingSubscriptionEmail} from '../lib/pending-subscription-email.mjs';
 import {activateManualAnnual} from '../server/admin-member-support.mjs';
 import handler from '../server/handler.mjs';
 
@@ -18,6 +19,13 @@ test('localization and international price preserve benefits, unsubscribe and pu
  }
  const ctx={members:[{id:'a',email:'A@example.com',countryCode:'BR'},{id:'b',email:'a@example.com',countryCode:'BR'},{id:'c',email:'c@example.com',country:'Ireland'},{id:'d',email:'d@example.com',countryCode:'ES'},{id:'e',email:'e@example.com',countryCode:'FR'},{id:'f',email:'bad'}],subscriptions:[{memberId:'a',active:true}],prefs:{},cartOptOut:{},suppressed:{},orders:[]};
  const a=campaignAudience(ctx);assert.equal(a.excluded.active,2);assert.equal(a.excluded.invalid,1);assert.deepEqual(a.recipients.map(r=>r.lang),['en','es','fr']);
+});
+test('pending reminder targets linked unpaid partners, honors opt-out and uses localized artwork',()=>{
+ const ids=[randomUUID(),randomUUID(),randomUUID(),randomUUID()],members=ids.map((id,i)=>({id,name:`Partner ${i}`,email:`partner${i}@example.com`,countryCode:i===1?'MX':'BR'}));
+ const ctx={members,stores:members.slice(0,3).map(m=>({id:m.id,email:m.email})),subscriptions:[{memberId:ids[0],email:members[0].email,status:'pending',provider:'asaas',active:false},{memberId:ids[1],email:members[1].email,status:'pending',provider:'paypal',active:false},{memberId:ids[2],email:members[2].email,status:'expired',provider:'asaas',active:false},{memberId:ids[3],email:members[3].email,status:'pending',provider:'asaas',active:false}],prefs:{},cartOptOut:{},suppressed:{},orders:[]};
+ const audience=pendingPaymentAudience(ctx);assert.equal(audience.total,2);assert.deepEqual(audience.recipients.map(r=>r.lang),['pt','es']);assert.deepEqual(audience.recipients.map(r=>r.provider),['asaas','paypal']);
+ ctx.prefs.memberOptOut={[ids[0]]:{at:new Date().toISOString()}};assert.deepEqual(pendingPaymentAudience(ctx).recipients.map(r=>r.memberId),[ids[1]]);
+ for(const lang of ['pt','en','es','fr']){const mail=pendingSubscriptionEmail(lang,{visit:'https://example.com/visit?x=1&y=2',stop:'https://example.com/stop'});assert.ok(mail.html.includes('Click Sanctis I'));assert.ok(mail.html.includes('href="https://example.com/visit?x=1&amp;y=2"'));assert.ok(mail.html.includes('https://example.com/stop'));assert.ok(mail.text.includes('https://example.com/stop'));}
 });
 test('campaign freezes recipients, rechecks active subscribers, sends once, tracks delivery, protects opt-out and admin access',async()=>{
  const saved={...process.env},fetch0=globalThis.fetch,dir=await mkdtemp(join(tmpdir(),'tl-campaign-test-'));

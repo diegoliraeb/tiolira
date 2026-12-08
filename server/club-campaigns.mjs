@@ -1,7 +1,7 @@
 import {randomUUID,createHmac,createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {z} from 'zod';
-import {readRecord,updateRecord} from './store.mjs';
+import {getCatalog,readRecord,updateRecord} from './store.mjs';
 import {securityConfig,safeEqual} from './auth.mjs';
 import {subscriptionReport,subscriptionDashboard} from './maker-subscriptions.mjs';
 import {makerPurchases} from './maker-purchases.mjs';
@@ -10,6 +10,8 @@ import {purchaseEmailConfig} from './purchase-email.mjs';
 import {deliveryTrackingStatus} from './email-delivery-events.mjs';
 import {storeCountry,countryName} from '../lib/geography.mjs';
 import {campaignEmail,CAMPAIGN_VERSION} from './club-campaign-email.mjs';
+import {pendingSubscriptionEmail} from '../lib/pending-subscription-email.mjs';
+import {inspectAnnualPayment} from './admin-member-support.mjs';
 const INDEX='club-campaigns/index.json',PREFS='club-campaigns/preferences.json',DAY=86400000;
 const fail=(m,s=400)=>{throw Object.assign(Error(m),{status:s})};
 const emailHash=email=>createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex');
@@ -17,26 +19,35 @@ const key=id=>{if(!z.uuid().safeParse(id).success)fail('Campanha inválida.');re
 const iso=()=>new Date().toISOString();
 const live=()=>!process.env.VERCEL||process.env.VERCEL_ENV==='production';
 async function context(){
- const [members,subscriptions,prefs,carts,orders,index,suppressed]=await Promise.all([readRecord('club-members.json'),subscriptionReport(),readRecord(PREFS),readRecord('analytics/cart-reminders.json'),readRecord('commerce.json'),readRecord(INDEX),readRecord('email-suppressions.json')]);
- return {members:members?.data?.members||[],subscriptions:subscriptions.subscriptions,prefs:prefs?.data||{},cartOptOut:carts?.data?.optOut||{},orders:orders?.data?.orders||[],index:index?.data||{runs:[]},suppressed:suppressed?.data||{}};
+ const [members,subscriptions,prefs,carts,orders,index,suppressed,catalog]=await Promise.all([readRecord('club-members.json'),subscriptionReport(),readRecord(PREFS),readRecord('analytics/cart-reminders.json'),readRecord('commerce.json'),readRecord(INDEX),readRecord('email-suppressions.json'),getCatalog()]);
+ return {members:members?.data?.members||[],subscriptions:subscriptions.subscriptions,prefs:prefs?.data||{},cartOptOut:carts?.data?.optOut||{},orders:orders?.data?.orders||[],index:index?.data||{runs:[]},suppressed:suppressed?.data||{},stores:catalog.data.stores||[]};
 }
-export function campaignAudience(ctx,now=Date.now()){
+export function campaignAudience(ctx,now=Date.now(),{memberIds=null,minimumIntervalDays=30}={}){
  const active=new Set(ctx.subscriptions.filter(s=>s.active).map(s=>s.memberId));
  const activeEmails=new Set(ctx.members.filter(m=>active.has(m.id)).map(m=>m.email.trim().toLowerCase()));
  const seen=new Set(),excluded={active:0,optOut:0,invalid:0,recent:0,duplicate:0};const recipients=[];
  for(const m of ctx.members){
+  if(memberIds&&!memberIds.has(m.id))continue;
   const email=String(m.email||'').trim().toLowerCase(),hash=emailHash(email);
   if(!z.email().safeParse(email).success||m.disabled||m.deletedAt){excluded.invalid++;continue;}
   if(active.has(m.id)||activeEmails.has(email)){excluded.active++;continue;}
   if(ctx.prefs.optOut?.[hash]||ctx.prefs.memberOptOut?.[m.id]||ctx.cartOptOut[m.id]||ctx.suppressed[hash]||m.emailOptOut||m.marketingOptOut){excluded.optOut++;continue;}
-  if(ctx.prefs.lastSent?.[hash]&&now-Date.parse(ctx.prefs.lastSent[hash])<30*DAY){excluded.recent++;continue;}
+  if(ctx.prefs.lastSent?.[hash]&&now-Date.parse(ctx.prefs.lastSent[hash])<minimumIntervalDays*DAY){excluded.recent++;continue;}
   if(seen.has(email)){excluded.duplicate++;continue;}seen.add(email);
   const countryCode=storeCountry(m)||storeCountry(m.directoryProfile||{})||'',country=countryCode?countryName(countryCode):m.country||'Não informado';
   const latest=ctx.orders.filter(o=>o.memberId===m.id&&o.lang).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
   const lang=purchaseEmailLanguage({emailLanguage:m.emailLanguage||m.preferredLanguage,lang:m.lang||latest?.lang,countryCode});
   recipients.push({id:randomUUID(),memberId:m.id,name:m.name,email,countryCode,country,lang,languageSource:m.emailLanguage||m.preferredLanguage?'preferência':m.lang||latest?.lang&&latest.lang!=='pt'?'idioma usado no site':countryCode?'país do cadastro':'padrão do site',status:'pending'});
  }
- return {recipients,excluded,total:ctx.members.length};
+ return {recipients,excluded,total:memberIds?.size??ctx.members.length};
+}
+export function pendingPaymentAudience(ctx,now=Date.now()){
+ const stores=new Set((ctx.stores||[]).flatMap(s=>[s.id,String(s.email||'').trim().toLowerCase()]));
+ const pending=ctx.subscriptions.filter(s=>!s.active&&s.status==='pending'&&s.provider!=='makerworld'&&(stores.has(s.memberId)||stores.has(String(s.email||'').trim().toLowerCase())));
+ const byId=new Map(pending.map(s=>[s.memberId,s]));
+ const audience=campaignAudience(ctx,now,{memberIds:new Set(byId.keys()),minimumIntervalDays:7});
+ audience.recipients=audience.recipients.map(r=>({...r,provider:byId.get(r.memberId).provider}));
+ return audience;
 }
 async function tokens(run,r,purpose){const {sessionSecret}=await securityConfig();if(!sessionSecret)fail('Segurança indisponível.',503);return `${run.id}.${r.id}.`+createHmac('sha256',sessionSecret).update(`${purpose}:${run.id}:${r.id}:${r.memberId}`).digest('base64url')}
 async function resolveToken(token,purpose){
@@ -60,13 +71,14 @@ export async function campaignUnsubscribe(token,confirm=false){
 }
 export async function prepareClubCampaign(actor,input){
  if(!live())fail('Campanhas disponíveis apenas em produção.',409);
+ const kind=input.kind===undefined?'invite':z.enum(['invite','pending-payment']).parse(input.kind);
  const id=z.uuid().parse(input.requestId),existing=(await readRecord(key(id)))?.data;
  if(existing)return {id:existing.id};
  const ctx=await context();if(ctx.index.runs.some(r=>['draft','sending'].includes(r.status)))fail('Já existe uma campanha preparada ou em envio.',409);
- const audience=campaignAudience(ctx);if(!audience.recipients.length)fail('Nenhum membro elegível neste momento.',409);
+ const audience=kind==='pending-payment'?pendingPaymentAudience(ctx):campaignAudience(ctx);if(!audience.recipients.length)fail('Nenhum membro elegível neste momento.',409);
  const config=purchaseEmailConfig();if(!config)fail('E-mail não configurado.',503);
- const previews=Object.fromEntries(['pt','en','es','fr'].map(lang=>[lang,campaignEmail({lang,member:{countryCode:lang==='pt'?'BR':'US'},origin:config.origin,visit:`${config.origin}/${lang}/assinatura`,stop:`${config.origin}/${lang}/clube`})]));
- const run={id,title:'Convite à assinatura · '+new Date().toLocaleDateString('pt-BR',{timeZone:'America/Maceio'}),createdAt:iso(),createdBy:actor.email,version:CAMPAIGN_VERSION,status:'draft',recipients:audience.recipients,excluded:audience.excluded,previews};
+ const previews=Object.fromEntries(['pt','en','es','fr'].map(lang=>[lang,kind==='pending-payment'?pendingSubscriptionEmail(lang):campaignEmail({lang,member:{countryCode:lang==='pt'?'BR':'US'},origin:config.origin,visit:`${config.origin}/${lang}/assinatura`,stop:`${config.origin}/${lang}/clube`})]));
+ const run={id,kind,title:(kind==='pending-payment'?'Lembrete de assinatura pendente':'Convite à assinatura')+' · '+new Date().toLocaleDateString('pt-BR',{timeZone:'America/Maceio'}),createdAt:iso(),createdBy:actor.email,version:kind==='pending-payment'?'clube-pendente-20261208-v1':CAMPAIGN_VERSION,status:'draft',recipients:audience.recipients,excluded:audience.excluded,previews};
  await updateRecord(INDEX,d=>{d||={runs:[]};if(d.runs.some(r=>r.id===id))return d;if(d.runs.some(r=>['draft','sending'].includes(r.status)))fail('Já existe uma campanha preparada ou em envio.',409);d.runs.unshift({id,title:run.title,createdAt:run.createdAt,status:'draft'});return d});
  await updateRecord(key(id),d=>d||run);return {id};
 }
@@ -81,7 +93,7 @@ async function skip(runId,rid,reason){await updateRecord(key(runId),d=>{const r=
 export async function runClubCampaign(id,{limit=15}={}){
  if(!live())return {sent:0};const config=purchaseEmailConfig();if(!config)fail('E-mail indisponível.',503);
  let run=(await readRecord(key(id)))?.data;if(run?.status!=='sending')return {sent:0};if(run.notBefore&&Date.parse(run.notBefore)>Date.now())return {sent:0,pending:run.recipients.filter(r=>['pending','retry','sending'].includes(r.status)).length,notBefore:run.notBefore};
- const ctx=await context();const eligible=new Set(campaignAudience(ctx).recipients.map(r=>r.memberId));let sent=0;const started=Date.now();
+ const ctx=await context();const eligible=new Set((run.kind==='pending-payment'?pendingPaymentAudience(ctx):campaignAudience(ctx)).recipients.map(r=>r.memberId));let sent=0;const started=Date.now();
  for(const candidate of run.recipients.filter(r=>['pending','retry','sending'].includes(r.status)).slice(0,limit)){
   if(Date.now()-started>35000)break;
   run=(await readRecord(key(id)))?.data;if(run.status!=='sending')break;
@@ -89,9 +101,14 @@ export async function runClubCampaign(id,{limit=15}={}){
   const member=ctx.members.find(m=>m.id===r.memberId);
   if(!eligible.has(r.memberId)||member?.email?.trim().toLowerCase()!==r.email){await skip(id,r.id,'Assinante ativo, descadastro, envio recente ou cadastro alterado.');continue;}
   if((await subscriptionDashboard(member)).active){await skip(id,r.id,'Assinatura ativada antes do envio.');continue;}
+  if(run.kind==='pending-payment'&&r.provider==='asaas'){
+   try{const payment=await inspectAnnualPayment(r.memberId);if(payment.active){await skip(id,r.id,'Pagamento confirmado antes do envio.');continue;}}
+   catch{await skip(id,r.id,'Não foi possível conferir o pagamento no Asaas. Revisar antes de enviar.');continue;}
+  }
   const freshPrefs=(await readRecord(PREFS))?.data;if(freshPrefs?.optOut?.[emailHash(r.email)]||freshPrefs?.memberOptOut?.[r.memberId]){await skip(id,r.id,'Descadastro antes do envio.');continue;}
   const visit=`${config.origin}/api/club-campaigns/visit?token=${await tokens(run,r,'visit')}`,stop=`${config.origin}/api/club-campaigns/unsubscribe?token=${await tokens(run,r,'stop')}`,owner=randomUUID();
-  const payload=r.payload||{from:config.from,to:[r.email],...campaignEmail({lang:r.lang,member:{...member,countryCode:r.countryCode},origin:config.origin,visit,stop}),headers:{'List-Unsubscribe':`<${stop}>`,'List-Unsubscribe-Post':'List-Unsubscribe=One-Click'},tags:[{name:'campaign',value:id}]};
+  const content=run.kind==='pending-payment'?pendingSubscriptionEmail(r.lang,{visit,stop}):campaignEmail({lang:r.lang,member:{...member,countryCode:r.countryCode},origin:config.origin,visit,stop});
+  const payload=r.payload||{from:config.from,to:[r.email],...content,headers:{'List-Unsubscribe':`<${stop}>`,'List-Unsubscribe-Post':'List-Unsubscribe=One-Click'},tags:[{name:'campaign',value:id}]};
   let claimed=false;
   const claimedRun=await updateRecord(key(id),d=>{claimed=false;const job=d.recipients.find(x=>x.id===r.id);if(d.status!=='sending'||!['pending','retry','sending'].includes(job.status)||job.leaseUntil>Date.now())return d;if(job.firstAttemptAt&&Date.now()-Date.parse(job.firstAttemptAt)>=23*3600000){job.status='review';job.error='Tentativa antiga sem confirmação. Conferir no provedor antes de repetir.';return d;}job.status='sending';job.owner=owner;job.leaseUntil=Date.now()+60000;job.firstAttemptAt||=iso();job.attempts=(job.attempts||0)+1;job.payload||=payload;claimed=true;return d});
   if(!claimed)continue;const job=claimedRun.recipients.find(x=>x.id===r.id);
@@ -121,12 +138,13 @@ export function campaignConversions(runs,purchases){
 function counts(rows){return {recipients:rows.length,sent:rows.filter(r=>r.sentAt).length,delivered:rows.filter(r=>r.delivery?.delivered).length,opened:rows.filter(r=>r.delivery?.opened).length,clicked:rows.filter(r=>r.clickedAt).length,subscribed:rows.filter(r=>r.conversion).length,unsubscribed:rows.filter(r=>r.unsubscribedAt).length,failed:rows.filter(r=>['failed','review'].includes(r.status)||r.delivery?.bounced||r.delivery?.failed||r.delivery?.complained||r.delivery?.suppressed).length,pending:rows.filter(r=>['pending','retry','sending'].includes(r.status)).length,skipped:rows.filter(r=>r.status==='skipped').length};}
 export async function clubCampaignReport(id){
  const [ctx,tracking,purchases]=await Promise.all([context(),deliveryTrackingStatus(),makerPurchases()]);
- const audience=campaignAudience(ctx),runs=await Promise.all(ctx.index.runs.map(async r=>(await readRecord(key(r.id)))?.data));
+ const runs=await Promise.all(ctx.index.runs.map(async r=>(await readRecord(key(r.id)))?.data));
  const validRuns=runs.filter(Boolean),selected=validRuns.find(r=>r.id===id)||validRuns[0],conversions=campaignConversions(validRuns,purchases);
+ const audience=selected?.kind==='pending-payment'?pendingPaymentAudience(ctx):campaignAudience(ctx);
  let campaign=null;
  if(selected){const rows=[];for(let i=0;i<selected.recipients.length;i+=20)rows.push(...await Promise.all(selected.recipients.slice(i,i+20).map(async r=>{const {payload,owner,leaseUntil,...safe}=r;return {...safe,delivery:r.providerId?(await readRecord(`email-events/${r.providerId}.json`))?.data?.events||{}:{},conversion:conversions.get(selected.id+':'+r.id)||null}})));
   campaign={...selected,recipients:rows,summary:counts(rows)};
  }
  const group=rows=>Object.values(rows.reduce((a,r)=>{const id=`${r.countryCode}:${r.lang}`;a[id]||={country:r.country,countryCode:r.countryCode,lang:r.lang,rows:[]};a[id].rows.push(r);return a},{})).map(({rows,...g})=>({...g,...counts(rows)})).sort((a,b)=>b.recipients-a.recipients);
- return {emailReady:!!purchaseEmailConfig(),tracking,template:{version:CAMPAIGN_VERSION,title:'Convite à assinatura — Click Sanctis'},audience:{total:audience.total,eligible:audience.recipients.length,excluded:audience.excluded,groups:group(audience.recipients)},runs:ctx.index.runs,campaign,groups:campaign?group(campaign.recipients):[],metricNote:'Aberturas são estimadas e não comprovam leitura; bloqueios de imagens e robôs podem afetar os números. Cliques também podem incluir verificadores automáticos. Conversão: assinatura paga, sem cortesia, iniciada após um clique registrado nos últimos 30 dias; atribuída à campanha mais recente elegível. Estornos deixam de contar.'};
+ return {emailReady:!!purchaseEmailConfig(),tracking,template:{version:selected?.version||CAMPAIGN_VERSION,title:selected?.kind==='pending-payment'?'Lembrete de assinatura pendente':'Convite à assinatura — Click Sanctis'},audience:{total:audience.total,eligible:audience.recipients.length,excluded:audience.excluded,groups:group(audience.recipients)},runs:ctx.index.runs,campaign,groups:campaign?group(campaign.recipients):[],metricNote:'Aberturas são estimadas e não comprovam leitura; bloqueios de imagens e robôs podem afetar os números. Cliques também podem incluir verificadores automáticos. Conversão: assinatura paga, sem cortesia, iniciada após um clique registrado nos últimos 30 dias; atribuída à campanha mais recente elegível. Estornos deixam de contar.'};
 }
