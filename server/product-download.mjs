@@ -11,6 +11,7 @@ export async function authorizeProductDownload({member,data,productId,profileId}
  const product=data.products.find(p=>p.id===productId&&p.published);
  if(!product||!['site','paid','subscribers','maker'].includes(product.access)||product.exclusive||!data.collections.some(c=>c.id===product.collection&&c.published))fail('Arquivo não disponível para download direto.',404);
  if(product.access==='maker'){
+  if(product.filePath||product.printProfiles?.length!==1)fail('Perfil de impressão não disponível.',404);
   if(!profileId||profileId==='original')fail('Perfil de impressão não disponível.',404);
   const file=resolveProductFile(product,profileId);
   if(!file||!product.printProfiles?.some(profile=>profile.id===file.id))fail('Perfil de impressão não disponível.',404);
