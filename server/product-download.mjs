@@ -9,7 +9,15 @@ import {resolveProductFile} from '../lib/print-profiles.mjs';
 const fail=(message,status)=>{throw Object.assign(new Error(message),{status});};
 export async function authorizeProductDownload({member,data,productId,profileId},{hasAccess=memberHasAccess,subscription=subscriptionDashboard}={}){
  const product=data.products.find(p=>p.id===productId&&p.published);
- if(!product||!['site','paid','subscribers'].includes(product.access)||product.exclusive||!data.collections.some(c=>c.id===product.collection&&c.published))fail('Arquivo não disponível para download direto.',404);
+ if(!product||!['site','paid','subscribers','maker'].includes(product.access)||product.exclusive||!data.collections.some(c=>c.id===product.collection&&c.published))fail('Arquivo não disponível para download direto.',404);
+ if(product.access==='maker'){
+  if(product.filePath||product.printProfiles?.length!==1)fail('Perfil de impressão não disponível.',404);
+  if(!profileId||profileId==='original')fail('Perfil de impressão não disponível.',404);
+  const file=resolveProductFile(product,profileId);
+  if(!file||!product.printProfiles?.some(profile=>profile.id===file.id))fail('Perfil de impressão não disponível.',404);
+  if((await subscription(member)).active!==true)fail('Este perfil é exclusivo para assinantes ativos.',403);
+  return {product,file};
+ }
  const owned=(isPaidProduct(product)||product.access==='subscribers')&&await hasAccess(member,product.id);
  const annual=isSubscriptionProduct(product)&&!owned&&(await subscription(member)).active===true;
  if(!canDownloadProduct(product,{owned,annual}))fail(isSubscriptionProduct(product)?'Assine ou compre esta obra para liberar o download.':'Compre esta peça para liberar o download.',403);
