@@ -50,6 +50,10 @@ export async function correctMemberEmail(admin,input){
  });
 }
 const mergeSchema=z.object({sourceMemberId:z.string().uuid(),duplicateMemberId:z.string().uuid(),requestId:z.string().uuid(),confirmed:z.literal(true)});
+const sameStoreProfile=(a,b)=>{
+ const profile=s=>Object.fromEntries(Object.entries(s).filter(([key])=>!['id','email','createdAt'].includes(key)).sort(([a],[b])=>a.localeCompare(b)));
+ return JSON.stringify(profile(a))===JSON.stringify(profile(b));
+};
 export async function mergeDuplicateMember(admin,input){
  const p=mergeSchema.parse(input);
  if(p.sourceMemberId===p.duplicateMemberId)fail('Selecione dois cadastros diferentes.',400);
@@ -57,7 +61,11 @@ export async function mergeDuplicateMember(admin,input){
  return withMembershipLock(first,()=>withMembershipLock(second,async()=>{
   const record=(await readRecord(MEMBERS))?.data;
   const previous=record?.accountMerges?.find(x=>x.id===p.requestId);
-  if(previous){if(previous.sourceMemberId!==p.sourceMemberId||previous.duplicateMemberId!==p.duplicateMemberId)fail('Solicitação já usada para outra união.');return {ok:true,member:record.members.find(m=>m.id===p.sourceMemberId),alreadyApplied:true};}
+  if(previous){
+   if(previous.sourceMemberId!==p.sourceMemberId||previous.duplicateMemberId!==p.duplicateMemberId)fail('Solicitação já usada para outra união.');
+   await updateRecord('catalog.json',d=>{const sourceStore=d?.stores?.find(s=>s.id===previous.storeId),duplicateStore=d?.stores?.find(s=>s.id===previous.duplicateStoreId);if(duplicateStore){if(!sourceStore||!sameStoreProfile(sourceStore,duplicateStore))fail('As lojas mudaram após a união. Confira os cadastros.');d.stores=d.stores.filter(s=>s.id!==duplicateStore.id);d.updatedAt=new Date().toISOString();}return d;});
+   return {ok:true,member:record.members.find(m=>m.id===p.sourceMemberId),alreadyApplied:true};
+  }
   const source=record?.members?.find(m=>m.id===p.sourceMemberId),duplicate=record?.members?.find(m=>m.id===p.duplicateMemberId);
   if(!source||!duplicate)fail('Um dos cadastros não foi encontrado. Atualize a página.',404);
   const normalized=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -65,9 +73,11 @@ export async function mergeDuplicateMember(admin,input){
   if(normalized(source.name)!==normalized(duplicate.name)||phone(source.whatsapp)&&phone(duplicate.whatsapp)&&phone(source.whatsapp)!==phone(duplicate.whatsapp))fail('Os dados pessoais não coincidem. A união exige conferência manual.');
   if(!duplicate.hash)fail('A conta do e-mail correto ainda não tem senha. Defina o acesso antes de unir as contas.');
   const catalog=(await readRecord('catalog.json'))?.data;
-  const listing=catalog?.stores?.find(s=>s.id===source.id||s.email?.toLowerCase()===source.email.toLowerCase());
+  const listing=catalog?.stores?.find(s=>s.id===(source.storeId||source.id)||s.email?.toLowerCase()===source.email.toLowerCase());
   if(!listing||listing.email?.toLowerCase()!==duplicate.email.toLowerCase())fail('O e-mail da loja precisa estar corrigido e vinculado ao cadastro com assinatura.');
-  if(catalog.stores.some(s=>s.id!==listing.id&&(s.id===duplicate.id||s.email?.toLowerCase()===duplicate.email.toLowerCase())))fail('O novo cadastro possui outra loja. Confira antes de unir.');
+  const otherStores=catalog.stores.filter(s=>s.id!==listing.id&&(s.id===(duplicate.storeId||duplicate.id)||s.email?.toLowerCase()===duplicate.email.toLowerCase()));
+  if(otherStores.length>1||otherStores.length===1&&!sameStoreProfile(listing,otherStores[0]))fail('O novo cadastro possui outra loja com dados diferentes. Confira antes de unir.');
+  const duplicateStore=otherStores[0]||null;
   const keys=[['maker-license-purchases.json','purchases'],['maker-subscriptions.json','subscriptions'],['commerce.json','orders'],['partner-collection-access.json','grants'],['makerworld-links.json','requests']];
   for(const [key,field] of keys){const d=(await readRecord(key))?.data;if(d?.[field]?.some(row=>row.memberId===duplicate.id))fail('A conta Gmail já possui histórico financeiro ou licenças. A união automática foi interrompida.');}
   const sourceSubscription=await subscriptionDashboard(source),duplicateSubscription=await subscriptionDashboard(duplicate);
@@ -79,7 +89,12 @@ export async function mergeDuplicateMember(admin,input){
    a.email=b.email;a.hash=b.hash;a.version=randomUUID();delete a.emailVerification;delete a.passwordReset;delete a.temporaryPassword;
    if(!a.storeId)a.storeId=listing.id;
    d.members=d.members.filter(m=>m.id!==b.id);
-   (d.accountMerges||=[]).push({id:p.requestId,sourceMemberId:a.id,duplicateMemberId:b.id,oldEmail:source.email,newEmail:b.email,actor:admin.email,at:new Date().toISOString()});
+   (d.accountMerges||=[]).push({id:p.requestId,sourceMemberId:a.id,duplicateMemberId:b.id,storeId:listing.id,duplicateStoreId:duplicateStore?.id||null,oldEmail:source.email,newEmail:b.email,actor:admin.email,at:new Date().toISOString()});
+   return d;
+  });
+  if(duplicateStore)await updateRecord('catalog.json',d=>{
+   const current=d?.stores?.find(s=>s.id===duplicateStore.id),original=d?.stores?.find(s=>s.id===listing.id);
+   if(current){if(!original||!sameStoreProfile(original,current))fail('As lojas mudaram durante a união. Atualize e confira.');d.stores=d.stores.filter(s=>s.id!==current.id);d.updatedAt=new Date().toISOString();}
    return d;
   });
   return {ok:true,member:{id:source.id,name:source.name,email:duplicate.email},validUntil:sourceSubscription.validUntil,alreadyApplied:false};
