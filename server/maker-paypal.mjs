@@ -11,7 +11,7 @@ function validatePlan(p){const c=p.billing_cycles?.[0];if(p.billing_cycles?.leng
 export async function createMakerPaypal(s,root,lang){
  const config=(await readRecord(KEY))?.data?.paypal;if(!config||config.environment!==s.environment||!config.ready)fail('Assinatura PayPal indisponível.',503);
  const plan=await paypal(`/v1/billing/plans/${enc(config.planId)}`);validatePlan(plan);if(plan.status!=='ACTIVE')fail('Plano PayPal indisponível.');
- const remote=await paypal('/v1/billing/subscriptions',{method:'POST',requestId:s.id,body:{plan_id:config.planId,custom_id:s.id,application_context:{brand_name:'Tio Lira',shipping_preference:'NO_SHIPPING',user_action:'SUBSCRIBE_NOW',return_url:`${root}/${lang}/clube#assinatura`,cancel_url:`${root}/${lang}/clube#assinatura`}}});
+ const remote=await paypal('/v1/billing/subscriptions',{method:'POST',requestId:s.id,body:{plan_id:config.planId,custom_id:s.id,application_context:{brand_name:'Tio Lira',shipping_preference:'NO_SHIPPING',user_action:'SUBSCRIBE_NOW',return_url:`${root}/${lang}/clube?retorno=paypal`,cancel_url:`${root}/${lang}/clube?retorno=paypal`}}});
  const url=annualPaypalUrl(remote.links?.find(l=>l.rel==='approve')?.href,s.environment);
  if(!/^I-[A-Z0-9]+$/.test(remote.id||'')||remote.plan_id!==config.planId||remote.custom_id!==s.id||!url)throw Object.assign(Error('Assinatura PayPal não confirmada. Confira antes de tentar novamente.'),{uncertain:true});
  return {subscriptionId:remote.id,planId:config.planId,merchantId:paypalConfig().merchantId,checkoutUrl:url,status:'pending',expiresAt:new Date(Date.now()+3*3600_000).toISOString()};

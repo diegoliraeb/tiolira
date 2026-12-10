@@ -61,7 +61,7 @@ test('PayPal verified capture, idempotency, environment isolation and revocation
   await t.test('repeated create recovers one remote order and grants no files before capture',async()=>{
    timeout=true;const i=input();await assert.rejects(()=>checkout(a,i),/Resposta/);order=await checkout(a,i);assert.equal(createCalls,1);assert.equal(order.currency,'USD');assert.equal(order.status,'pending');assert.equal(order.provider,'paypal');assert.equal(await purchaseAccess(a,'saci-test'),false);assert.equal((await purchaseLicenses(a)).length,0);assert.equal(captureCalls,0);
    assert.equal((await checkout(a,input())).id,order.id);assert.equal(createCalls,1);
-   const r=remote.values().next().value;assert.equal(r.payment_source.paypal.experience_context.shipping_preference,'NO_SHIPPING');assert.match(r.payment_source.paypal.experience_context.return_url,/\/fr\/clube\?pedido=.*retorno=paypal/);assert.match(r.payment_source.paypal.experience_context.cancel_url,/\/fr\/clube/);
+   const r=remote.values().next().value;assert.equal(r.payment_source.paypal.experience_context.shipping_preference,'NO_SHIPPING');assert.match(r.payment_source.paypal.experience_context.return_url,/\/fr\/clube\?pedido=.*retorno=paypal/);assert.match(r.payment_source.paypal.experience_context.cancel_url,/\/fr\/clube/);assert.equal(new URL(r.payment_source.paypal.experience_context.return_url).hash,'');assert.equal(new URL(r.payment_source.paypal.experience_context.cancel_url).hash,'');
    assert.equal(JSON.stringify(await shop(a)).includes('test-secret'),false);
   });
   await t.test('wrong member, reference, currency, amount and payee cannot grant access',async()=>{

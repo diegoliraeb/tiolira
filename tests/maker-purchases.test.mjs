@@ -37,7 +37,7 @@ test('PayPal uses USD order/capture flow, ownership, merchant checks, refunds an
  let remote,capture,created=0,captured=0;
  globalThis.fetch=async(url,o={})=>{const u=new URL(url);let d;
  if(u.pathname==='/v1/oauth2/token')d={access_token:'test-token',expires_in:60};
- else if(u.pathname==='/v2/checkout/orders'){created++;const b=JSON.parse(o.body);assert.equal(b.purchase_units[0].amount.currency_code,'USD');assert.equal(b.purchase_units[0].amount.value,'8.32');remote={...b,id:'TESTORDER12345',status:'PAYER_ACTION_REQUIRED',links:[{rel:'payer-action',href:'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER12345'}]};d=remote;}
+ else if(u.pathname==='/v2/checkout/orders'){created++;const b=JSON.parse(o.body);assert.equal(b.purchase_units[0].amount.currency_code,'USD');assert.equal(b.purchase_units[0].amount.value,'8.32');assert.equal(new URL(b.payment_source.paypal.experience_context.return_url).hash,'');assert.equal(new URL(b.payment_source.paypal.experience_context.cancel_url).hash,'');remote={...b,id:'TESTORDER12345',status:'PAYER_ACTION_REQUIRED',links:[{rel:'payer-action',href:'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER12345'}]};d=remote;}
  else if(u.pathname==='/v2/checkout/orders/TESTORDER12345/capture'){captured++;capture={id:'CAPTURE12345',status:'COMPLETED',amount:{currency_code:'USD',value:'8.32'}};remote.status='COMPLETED';remote.purchase_units[0].payments={captures:[capture]};d=remote;}
  else if(u.pathname==='/v2/checkout/orders/TESTORDER12345')d=remote;
  else if(u.pathname==='/v2/payments/captures/CAPTURE12345')d=capture;
