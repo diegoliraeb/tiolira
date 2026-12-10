@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {readRecord,writeRecord,updateRecord} from '../server/store.mjs';
 import {activateManualAnnual,searchAnnualMembers} from '../server/admin-member-support.mjs';
+import {makerPurchases,refreshMakerPurchase} from '../server/maker-purchases.mjs';
 import {subscriptionDashboard,refreshSubscription,annualLicense,subscriptionReport} from '../server/maker-subscriptions.mjs';
 import {clubProducts} from '../server/club.mjs';
 import {makeSession} from '../server/auth.mjs';
@@ -45,5 +46,20 @@ test('admin activates registered members without checkout; audited, idempotent, 
   assert.equal((await subscriptionDashboard(members[0])).active,false);await assert.rejects(annualLicense(members[0]),/não está ativa/);
   await activateManualAnnual(admin,{...input,requestId:randomUUID()});assert.equal((await subscriptionDashboard(members[0])).active,true);
   const rows=(await readRecord('maker-license-purchases.json')).data.purchases;assert.equal(rows.filter(r=>r.manualActivation).length,3);assert.ok(rows.every(r=>!r.subscriptionId&&!r.paymentId));
+ }finally{globalThis.fetch=fetch0;for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);await rm(dir,{recursive:true,force:true});}
+});
+test('manual activation supersedes only an unapproved PayPal order without capturing it later',async()=>{
+ const saved={...process.env},fetch0=globalThis.fetch,dir=await mkdtemp(join(tmpdir(),'tl-manual-paypal-'));
+ for(const k of ['DATABASE_URL','POSTGRES_URL','VERCEL','BLOB_READ_WRITE_TOKEN'])delete process.env[k];
+ Object.assign(process.env,{LOCAL_DATA_DIR:dir,PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'test',PAYPAL_CLIENT_SECRET:'test',PAYPAL_MERCHANT_ID:'merchant-test',PAYPAL_WEBHOOK_ID:'WH-TEST',ASAAS_ENVIRONMENT:'sandbox',SITE_URL:'https://www.tiolira.com.br'});
+ const member={id:randomUUID(),name:'Foreign buyer',email:'buyer@example.invalid',countryCode:'US'},orderId='TESTORDER12345',purchaseId=randomUUID(),admin={email:'admin@example.invalid'};
+ const row={id:purchaseId,memberId:member.id,provider:'paypal',environment:'sandbox',status:'pending',billingType:'PAYPAL',currency:'USD',totalCents:832,createdAt:new Date().toISOString(),merchantId:'merchant-test',paymentId:orderId,paymentUrl:`https://www.sandbox.paypal.com/checkoutnow?token=${orderId}`};
+ const remote={id:orderId,intent:'CAPTURE',status:'PAYER_ACTION_REQUIRED',purchase_units:[{reference_id:purchaseId,custom_id:purchaseId,invoice_id:purchaseId,payee:{merchant_id:'merchant-test'},amount:{currency_code:'USD',value:'8.32'}}]};let captures=0;
+ globalThis.fetch=async(url,o={})=>{const u=new URL(url);if(u.pathname==='/v1/oauth2/token')return {ok:true,json:async()=>({access_token:'test-token'})};if(u.pathname.endsWith('/capture')){captures++;throw Error('Must not capture superseded order');}assert.equal(u.pathname,`/v2/checkout/orders/${orderId}`);return {ok:true,json:async()=>structuredClone(remote)};};
+ try{await writeRecord('club-members.json',{members:[member]},null);await writeRecord('maker-license-purchases.json',{purchases:[row]},null);
+  const input={memberId:member.id,requestId:randomUUID(),confirmed:true,kind:'external',reason:'Pagamento direto recebido no banco',reference:'bank-receipt-123456'};
+  remote.status='APPROVED';await assert.rejects(activateManualAnnual(admin,input),/já avançou/);remote.status='PAYER_ACTION_REQUIRED';
+  const result=await activateManualAnnual(admin,input);assert.equal(result.active,true);let rows=await makerPurchases(member.id);assert.equal(rows.find(r=>r.id===purchaseId).status,'cancelled');assert.equal(rows.find(r=>r.id===purchaseId).paymentUrl,'');assert.equal(rows.find(r=>r.id===purchaseId).supersededByManual,input.requestId);assert.equal((await subscriptionDashboard(member)).purchase,null);
+  remote.status='APPROVED';await refreshMakerPurchase(member,purchaseId);assert.equal(captures,0);rows=await makerPurchases(member.id);assert.equal(rows.find(r=>r.id===purchaseId).status,'review');assert.equal((await subscriptionDashboard(member)).validUntil,result.validUntil);
  }finally{globalThis.fetch=fetch0;for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);await rm(dir,{recursive:true,force:true});}
 });

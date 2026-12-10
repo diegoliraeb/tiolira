@@ -5,9 +5,10 @@ import {readRecord,updateRecord} from './store.mjs';
 import {purchaseEmailConfig} from './purchase-email.mjs';
 import {withMembershipLock} from './makerworld-links.mjs';
 import {asaas,asaasConfig} from './asaas.mjs';
+import {paypal,paypalConfig} from './paypal.mjs';
 import {syncAnnual} from './maker-asaas-annual.mjs';
 import {subscriptionDashboard} from './maker-subscriptions.mjs';
-import {currentPurchase,purchaseEnvironment} from './maker-purchases.mjs';
+import {currentPurchase,purchaseEnvironment,paypalUnit} from './maker-purchases.mjs';
 import {assertNoMakerworldCheckout} from './makerworld-links.mjs';
 import {MAKER_TERMS,MAKER_VERSION,yearAfter} from '../lib/maker-license.mjs';
 const MEMBERS='club-members.json',PURCHASES='maker-license-purchases.json';
@@ -155,13 +156,22 @@ export async function activateManualAnnual(admin,input){
   await assertNoMakerworldCheckout(member);
   const dashboard=await subscriptionDashboard(member);
   if(dashboard.active)fail('Este cadastro já possui assinatura ativa. Nenhum período foi duplicado.');
-  if(dashboard.purchase||dashboard.recurring||dashboard.legacyPending||dashboard.autoRenew)fail('Existe cobrança ou assinatura em andamento. Use a conferência de pagamento para evitar duplicidade.');
+  if(dashboard.recurring||dashboard.legacyPending||dashboard.autoRenew)fail('Existe cobrança ou assinatura em andamento. Use a conferência de pagamento para evitar duplicidade.');
+  let pendingPaypal=null;
+  if(dashboard.purchase){
+   const row=data?.purchases?.find(r=>r.id===dashboard.purchase.id);
+   if(row?.provider!=='paypal'||row.status!=='pending'||!row.paymentId||row.captureAttemptAt||row.supersededByManual||row.merchantId!==paypalConfig().merchantId)fail('Existe cobrança ou assinatura em andamento. Use a conferência de pagamento para evitar duplicidade.');
+   const remote=await paypal(`/v2/checkout/orders/${encodeURIComponent(row.paymentId)}`),unit=paypalUnit(row,remote);
+   if(!['CREATED','PAYER_ACTION_REQUIRED'].includes(remote.status)||unit.payments?.captures?.length)fail('O pedido PayPal já avançou. Confira o pagamento antes de liberar manualmente.');
+   pendingPaypal=row;
+  }
   const now=new Date().toISOString(),endsAt=yearAfter(now);
   const record=await updateRecord(PURCHASES,d=>{
    d||={purchases:[]};const existing=d.purchases.find(r=>r.id===p.requestId);
    if(existing){if(!same(existing))fail('Solicitação já utilizada com outros dados.');return d;}
    const own=d.purchases.filter(r=>r.memberId===p.memberId&&currentPurchase(r));
-   if(own.some(r=>['creating','pending','overdue','review','scheduled'].includes(r.status)||r.status==='paid'&&Date.parse(r.endsAt)>Date.now()))fail('A situação da assinatura mudou. Atualize antes de liberar.');
+   if(own.some(r=>r.id!==pendingPaypal?.id&&(['creating','pending','overdue','review','scheduled'].includes(r.status)||r.status==='paid'&&Date.parse(r.endsAt)>Date.now())))fail('A situação da assinatura mudou. Atualize antes de liberar.');
+   if(pendingPaypal){const old=own.find(r=>r.id===pendingPaypal.id);if(old?.status!=='pending'||old.paymentId!==pendingPaypal.paymentId||old.captureAttemptAt||old.supersededByManual)fail('O pedido PayPal mudou. Atualize antes de liberar.');old.status='cancelled';old.paymentUrl='';old.supersededByManual=p.requestId;old.supersededAt=now;}
    if(p.kind==='external'&&d.purchases.some(r=>r.directReceipt?.reference===p.reference||r.manualActivation?.kind==='external'&&r.manualActivation.reference===p.reference))fail('Este comprovante já foi utilizado.');
    d.purchases.push({id:p.requestId,memberId:member.id,name:member.name,email:member.email,whatsapp:member.whatsapp||'',countryCode:member.countryCode||'',provider:'manual',environment:purchaseEnvironment('manual'),status:'paid',billingType:p.kind==='external'?'Pagamento externo':'Cortesia',currency:'BRL',totalCents:p.kind==='external'?4990:0,lang:'pt',createdAt:now,paidAt:now,startsAt:now,endsAt,terms:MAKER_TERMS,termsVersion:MAKER_VERSION,manualActivation:{kind:p.kind,reason:p.reason,reference:p.reference,actor:admin.email,at:now}});
    markSubscriberWelcome(d.purchases.at(-1),d.purchases,now);
