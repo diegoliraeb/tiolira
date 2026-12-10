@@ -73,6 +73,11 @@ export async function refreshMakerPurchase(member,id){
  }
  const captures=remote.purchase_units?.[0]?.payments?.captures;if(captures?.length===1){const c=await paypal(`/v2/payments/captures/${enc(captures[0].id)}`);if(c.id!==captures[0].id)fail('Captura inválida.');captures[0]=c;}
  await applyMakerPaypal(r.id,remote);
+ // PayPal approval links expire. Keep approved and captured orders for reconciliation,
+ // but let the buyer start a new checkout after the maximum 72-hour order window.
+ if(['CREATED','PAYER_ACTION_REQUIRED'].includes(remote.status)&&!captures?.length&&Date.now()-Date.parse(r.createdAt)>73*3600000){
+  await updateRecord(PURCHASE_KEY,d=>{const x=d.purchases.find(x=>x.id===r.id);if(x?.status==='pending'&&x.paymentId===remote.id){x.status='failed';x.paymentUrl='';x.checkedAt=new Date().toISOString();}return d;});
+ }
 }
 export async function makerAsaasPurchaseEvent(e){const rows=await makerPurchases(),r=rows.find(r=>r.provider==='asaas'&&(e.payment?.id&&r.paymentId===e.payment.id||e.payment?.externalReference===`tl-maker-purchase:${r.id}`));if(!r)return false;await refreshMakerPurchase({id:r.memberId},r.id);return true;}
 export async function makerPaypalPurchaseEvent(e){const r=e.resource||{},rows=(await makerPurchases()).filter(r=>r.provider==='paypal');let captureId=r.supplementary_data?.related_ids?.capture_id;if(e.event_type?.startsWith('PAYMENT.CAPTURE.')&&e.event_type!=='PAYMENT.CAPTURE.REFUNDED')captureId=r.id;for(const l of r.links||[]){try{const u=new URL(l.href);if(l.rel==='up'&&u.origin===paypalConfig().base&&/^\/v2\/payments\/captures\/[A-Z0-9]+$/.test(u.pathname))captureId=u.pathname.split('/').at(-1)}catch{}}
