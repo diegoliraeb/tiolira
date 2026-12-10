@@ -63,3 +63,16 @@ test('manual activation supersedes only an unapproved PayPal order without captu
   remote.status='APPROVED';await refreshMakerPurchase(member,purchaseId);assert.equal(captures,0);rows=await makerPurchases(member.id);assert.equal(rows.find(r=>r.id===purchaseId).status,'review');assert.equal((await subscriptionDashboard(member)).validUntil,result.validUntil);
  }finally{globalThis.fetch=fetch0;for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);await rm(dir,{recursive:true,force:true});}
 });
+test('admin courtesy can release access when PayPal cannot return order status',async()=>{
+ const saved={...process.env},fetch0=globalThis.fetch,dir=await mkdtemp(join(tmpdir(),'tl-manual-paypal-unavailable-'));
+ for(const k of ['DATABASE_URL','POSTGRES_URL','VERCEL','BLOB_READ_WRITE_TOKEN'])delete process.env[k];
+ Object.assign(process.env,{LOCAL_DATA_DIR:dir,PAYPAL_ENVIRONMENT:'sandbox',PAYPAL_CLIENT_ID:'test',PAYPAL_CLIENT_SECRET:'test',PAYPAL_MERCHANT_ID:'merchant-test',PAYPAL_WEBHOOK_ID:'WH-TEST',ASAAS_ENVIRONMENT:'sandbox',SITE_URL:'https://www.tiolira.com.br'});
+ const member={id:randomUUID(),name:'Kelly',email:'kelly@example.invalid',countryCode:'US'},purchaseId=randomUUID(),admin={email:'admin@example.invalid'};
+ const row={id:purchaseId,memberId:member.id,provider:'paypal',environment:'sandbox',status:'pending',billingType:'PAYPAL',currency:'USD',totalCents:832,createdAt:new Date().toISOString(),merchantId:'merchant-test',paymentId:'TESTORDER12345',paymentUrl:'https://www.sandbox.paypal.com/checkoutnow?token=TESTORDER12345'};
+ globalThis.fetch=async(url)=>{const u=new URL(url);return u.pathname==='/v1/oauth2/token'?{ok:true,json:async()=>({access_token:'test-token'})}:{ok:false,status:502,json:async()=>({message:'Unavailable'})};};
+ try{await writeRecord('club-members.json',{members:[member]},null);await writeRecord('maker-license-purchases.json',{purchases:[row]},null);
+  const input={memberId:member.id,requestId:randomUUID(),confirmed:true,kind:'courtesy',reason:'Falha no PayPal; cortesia autorizada'};
+  await assert.rejects(activateManualAnnual(admin,{...input,kind:'external',reference:'bank-reference-12345'}),/PayPal não concluiu/);
+  const result=await activateManualAnnual(admin,input);assert.equal(result.active,true);const rows=await makerPurchases(member.id);assert.equal(rows.find(r=>r.id===purchaseId).status,'review');assert.equal(rows.find(r=>r.id===purchaseId).paypalVerification,'unavailable');assert.equal(rows.find(r=>r.id===purchaseId).paymentUrl,'');assert.equal(rows.find(r=>r.id===input.requestId).totalCents,0);assert.equal((await subscriptionDashboard(member)).purchase,null);
+ }finally{globalThis.fetch=fetch0;for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);await rm(dir,{recursive:true,force:true});}
+});

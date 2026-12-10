@@ -66,6 +66,7 @@ export async function refreshMakerPurchase(member,id){
   remote=await paypal('/v2/checkout/orders',{method:'POST',requestId:r.id,body:{intent:'CAPTURE',purchase_units:[{reference_id:r.id,custom_id:r.id,invoice_id:r.id,payee:{merchant_id:r.merchantId},description:'Tio Lira — MakerWorld commercial license for one year',amount:{currency_code:r.currency,value:(r.totalCents/100).toFixed(2)}}],payment_source:{paypal:{experience_context:{brand_name:'Tio Lira',user_action:'PAY_NOW',shipping_preference:'NO_SHIPPING',return_url:r.callback,cancel_url:r.callback}}}}});await applyMakerPaypal(r.id,remote);
  }else remote=await paypal(`/v2/checkout/orders/${enc(r.paymentId)}`);
  paypalUnit(r,remote);
+ if(remote.status==='APPROVED')r=(await makerPurchases(member.id)).find(x=>x.id===id);
  if(r.supersededByManual&&remote.status==='APPROVED'){await applyMakerPaypal(r.id,remote);return;}
  if(remote.status==='APPROVED'){
   await updateRecord(PURCHASE_KEY,d=>{const x=d.purchases.find(x=>x.id===r.id);x.captureAttemptAt||=new Date().toISOString();return d});r=(await makerPurchases(member.id)).find(x=>x.id===id);
