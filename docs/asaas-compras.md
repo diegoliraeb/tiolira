@@ -1,5 +1,13 @@
 # Carrinho da área do parceiro
 
+## Assinatura para clientes de fora do Brasil
+
+O checkout oferece PayPal em USD. O cartão internacional pelo Asaas pode ser oferecido como alternativa em BRL depois que a conta receber a habilitação de **pagadores estrangeiros** do Asaas. Confirme a liberação com o suporte do Asaas, valide uma cobrança de cartão no ambiente correspondente e só então defina `ASAAS_FOREIGN_CARD_ENABLED=true` na hospedagem. Enquanto a variável estiver ausente ou falsa, a opção não aparece e a API recusa a tentativa.
+
+O site cria o cliente com `foreignCustomer: true`, sem CPF/CNPJ brasileiro, e uma cobrança avulsa de R$ 49,90 com checkout hospedado no Asaas. A assinatura é liberada por 12 meses apenas após confirmação do pagamento pelo Asaas. Se houver pedido PayPal pendente, o site consulta seu estado antes de permitir a troca e mantém qualquer cobrança posterior desse pedido em revisão para evitar ativação duplicada. O Asaas processa cobranças internacionais em BRL; a conversão para a moeda do cartão depende da instituição do comprador.
+
+Referências: [pagamentos internacionais](https://central.ajuda.asaas.com/hc/pt-br/articles/31972902909851-Como-receber-pagamentos-internacionais), [pagador estrangeiro pela API](https://central.ajuda.asaas.com/hc/pt-br/articles/58811811045147-Como-cadastrar-pagadores-estrangeiros-via-API), [criar cliente](https://docs.asaas.com/reference/criar-novo-cliente).
+
 O parceiro entra em `/pt/clube#compras`, adiciona peças ou a coleção e conclui o pagamento dentro do site pela API Asaas. O Pix exibe QR Code e Copia e Cola; o boleto exibe a linha digitável; o cartão é preenchido no checkout hospedado do Asaas. Pix, boleto e cartão usam cobranças avulsas; não existe recorrência nem armazenamento de números de cartão no site. Os preços são calculados pelo servidor, em centavos. Quando a coleção está no carrinho, suas peças avulsas são removidas do total. Os preços de cada peça e coleção podem ser alterados pelo administrador; pedidos já criados conservam seus valores.
 
 ## Preparar o Folclore Brasileiro Parte 1
