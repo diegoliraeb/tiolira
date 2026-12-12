@@ -7,7 +7,7 @@ import {complimentaryAccess as collectionAccess} from './print-rewards-access.mj
 import {hasProductFiles,publicPrintProfiles} from '../lib/print-profiles.mjs';
 import {productPrintEstimate} from '../lib/print-estimates.mjs';
 import {internationalBuyer,marketCatalog} from '../lib/international-pricing.mjs';
-import {memberAccessIds,isPaidProduct,memberLicenses,canPurchaseProduct} from './commerce.mjs';
+import {memberAccessIds,memberOwnedIds,isPaidProduct,memberLicenses,canPurchaseProduct} from './commerce.mjs';
 import {passwordResetEmail} from './club-email.mjs';
 import {partnerProfile,syncPartnerProfile} from './partner-profile.mjs';
 import {partnerForRecovery,ensurePartnerListing} from './partners.mjs';
@@ -23,11 +23,12 @@ export function publicClubMember(member){
  const {id,name,email,city,state,country,createdAt}=member;
  return {id,name,email,city,state,country,createdAt};
 }
-export function clubProducts(data,owned=new Set(),annual=false,legacy=new Set()){
- const collections=new Set(data.collections.filter(c=>c.published).map(c=>c.id));
- return data.products.filter(p=>p.published&&collections.has(p.collection)&&['site','maker','paid','subscribers'].includes(p.access)&&isAvailable(p)&&(!isPaidProduct(p)||owned.has(p.id)||!data.collections.some(c=>c.id===p.collection&&c.comingSoon))).map(({filePath,fileProfile,printProfiles,...p})=>({
-  ...p,printEstimate:productPrintEstimate({...p,filePath}),canPurchase:!owned.has(p.id)&&canPurchaseProduct({...p,filePath,printProfiles},data,annual),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id),annual})&&hasProductFiles({filePath,printProfiles})?`/api/download?id=${encodeURIComponent(p.id)}`:p.access==='subscribers'?'':p.access==='maker'?p.url:!isPaidProduct(p)?p.url:'',
-  printProfiles:publicPrintProfiles({...p,filePath,fileProfile,printProfiles},p.access==='maker'?annual:canDownloadProduct(p,{owned:owned.has(p.id),annual})),
+export function clubProducts(data,owned=new Set(),annual=false,legacy=new Set(),purchased=new Set()){
+ const collections=new Map(data.collections.map(c=>[c.id,c]));
+ const retired=p=>{const c=collections.get(p.collection);return Boolean(c&&!c.published&&c.buyersOnlyDownloads&&p.access==='paid'&&purchased.has(p.id));};
+ return data.products.filter(p=>((p.published&&collections.get(p.collection)?.published)||retired(p))&&['site','maker','paid','subscribers'].includes(p.access)&&isAvailable(p)&&(!isPaidProduct(p)||owned.has(p.id)||retired(p)||!collections.get(p.collection)?.comingSoon)).map(({filePath,fileProfile,printProfiles,...p})=>({
+  ...p,retiredBuyerDownload:retired(p),printEstimate:productPrintEstimate({...p,filePath}),canPurchase:!owned.has(p.id)&&canPurchaseProduct({...p,filePath,printProfiles},data,annual),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id)||retired(p),annual:retired(p)?false:annual})&&hasProductFiles({filePath,printProfiles})?`/api/download?id=${encodeURIComponent(p.id)}`:p.access==='subscribers'?'':p.access==='maker'?p.url:!isPaidProduct(p)?p.url:'',
+  printProfiles:publicPrintProfiles({...p,filePath,fileProfile,printProfiles},p.access==='maker'?annual:canDownloadProduct(p,{owned:owned.has(p.id)||retired(p),annual:retired(p)?false:annual})),
   commercialPolicy:commercialPolicy(p,data.collections),licenseSource:commercialEntitlement(p,{owned:owned.has(p.id),legacy:legacy.has(p.id),annual,collections:data.collections}),canLicense:Boolean(commercialEntitlement(p,{owned:owned.has(p.id),legacy:legacy.has(p.id),annual,collections:data.collections}))
  }));
 }
@@ -54,11 +55,11 @@ export async function ensureCollectionLicenses(member,data){
 }
 export async function clubDashboard(member,data){
  if(member.profilePending){member=await syncPartnerProfile(member);data=(await getCatalog()).data;}
- const [owned,granted,rewards]=await Promise.all([memberAccessIds(member),collectionAccess(member,data),readRecord(PRINT_REWARDS_KEY)]);
+ const [owned,purchased,granted,rewards]=await Promise.all([memberAccessIds(member),memberOwnedIds(member),collectionAccess(member,data),readRecord(PRINT_REWARDS_KEY)]);
  const rewardCollections=new Set(rewards?.data?.config?.enabled?rewards.data.config.collectionIds:[]);
  const [licenses,coupons,purchases,subscription]=await Promise.all([ensureCollectionLicenses(member,data),readRecord('partner-coupons.json'),memberLicenses(member),subscriptionDashboard(member)]);
  const legacy=new Set([...(licenses.licenses||[]).map(l=>l.productId),...(licenses.collectionLicenses||[]).flatMap(l=>l.productIds||[])]);
- return {member:partnerProfile(member,data),subscription:membershipSummary(subscription),collections:data.collections.filter(c=>c.published).map(c=>({...c,printRewardEligible:rewardCollections.has(c.id),...(granted.collectionIds.has(c.id)?{complimentary:true,priceCents:0,priceUsdCents:0}:{})})),network:await ensurePartnerListing(member),downloads:clubProducts(marketCatalog(data,internationalBuyer(member)?'USD':'BRL'),owned,subscription.active,legacy).map(p=>granted.productIds.has(p.id)?{...p,complimentary:true,priceCents:0,priceUsdCents:0}:p),licenses:[...(licenses.licenses||[]).filter(l=>!data.products.some(p=>p.id===l.productId&&isPaidProduct(p))),...purchases],collectionLicenses:licenses.collectionLicenses||[],coupons:(coupons?.data?.coupons||[]).filter(c=>c.active&&(!c.expiresAt||Date.parse(c.expiresAt)>Date.now()))};
+ return {member:partnerProfile(member,data),subscription:membershipSummary(subscription),collections:data.collections.filter(c=>c.published||c.buyersOnlyDownloads&&data.products.some(p=>p.collection===c.id&&p.access==='paid'&&purchased.has(p.id))).map(c=>({...c,printRewardEligible:rewardCollections.has(c.id),...(granted.collectionIds.has(c.id)?{complimentary:true,priceCents:0,priceUsdCents:0}:{})})),network:await ensurePartnerListing(member),downloads:clubProducts(marketCatalog(data,internationalBuyer(member)?'USD':'BRL'),owned,subscription.active,legacy,purchased).map(p=>granted.productIds.has(p.id)?{...p,complimentary:true,priceCents:0,priceUsdCents:0}:p),licenses:[...(licenses.licenses||[]).filter(l=>!data.products.some(p=>p.id===l.productId&&isPaidProduct(p))),...purchases],collectionLicenses:licenses.collectionLicenses||[],coupons:(coupons?.data?.coupons||[]).filter(c=>c.active&&(!c.expiresAt||Date.parse(c.expiresAt)>Date.now()))};
 }
 export const couponSchema=z.object({
  id:z.string().uuid(),supplier:z.string().trim().min(1).max(150),code:z.string().trim().min(1).max(100),

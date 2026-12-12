@@ -4,12 +4,20 @@ import {get} from '@vercel/blob';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {prepareTracedCopy} from './three-mf-copy.mjs';
-import {isPaidProduct,memberHasAccess,recordDownload} from './commerce.mjs';
+import {isPaidProduct,memberHasAccess,purchaseAccess,recordDownload} from './commerce.mjs';
 import {resolveProductFile} from '../lib/print-profiles.mjs';
 const fail=(message,status)=>{throw Object.assign(new Error(message),{status});};
-export async function authorizeProductDownload({member,data,productId,profileId},{hasAccess=memberHasAccess,subscription=subscriptionDashboard}={}){
- const product=data.products.find(p=>p.id===productId&&p.published);
- if(!product||!['site','paid','subscribers','maker'].includes(product.access)||product.exclusive||!data.collections.some(c=>c.id===product.collection&&c.published))fail('Arquivo não disponível para download direto.',404);
+export async function authorizeProductDownload({member,data,productId,profileId},{hasAccess=memberHasAccess,hasPurchased=purchaseAccess,subscription=subscriptionDashboard}={}){
+ const product=data.products.find(p=>p.id===productId);
+ const collection=product&&data.collections.find(c=>c.id===product.collection);
+ const retired=Boolean(collection&&!collection.published&&collection.buyersOnlyDownloads&&product.access==='paid');
+ if(!product||!['site','paid','subscribers','maker'].includes(product.access)||product.exclusive||!collection||!collection.published&&!retired||!product.published&&!retired)fail('Arquivo não disponível para download direto.',404);
+ if(retired){
+  if(!await hasPurchased(member,product.id))fail('Este arquivo está disponível apenas para quem já comprou.',403);
+  const file=resolveProductFile(product,profileId);
+  if(!file)fail('Perfil de impressão não disponível.',404);
+  return {product,file};
+ }
  if(product.access==='maker'){
   if(product.filePath||product.printProfiles?.length!==1)fail('Perfil de impressão não disponível.',404);
   if(!profileId||profileId==='original')fail('Perfil de impressão não disponível.',404);
