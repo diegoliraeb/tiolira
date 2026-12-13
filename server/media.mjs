@@ -1,6 +1,7 @@
 import {get} from '@vercel/blob';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
+import sharp from 'sharp';
 
 // Published image copies keep the catalog independent of private download quotas.
 const catalogCopies={
@@ -15,8 +16,9 @@ const catalogCopies={
  'images/ac5a3430-75d8-4adc-9bd1-264bae0e4319.png':'/assets/catalog/mula.webp',
 };
 
-export async function serveCatalogImage(path,res,readBlob=get,{head=false}={}){
+export async function serveCatalogImage(path,res,readBlob=get,{head=false,width=null}={}){
  if(!/^images\/[a-zA-Z0-9._-]+\.(png|jpg|jpeg|webp)$/.test(path||''))throw Object.assign(new Error('Imagem não encontrada.'),{status:404});
+ if(width!==null&&!['320','640','960','1280'].includes(String(width)))throw Object.assign(new Error('Tamanho de imagem inválido.'),{status:400});
  if(catalogCopies[path]){res.statusCode=307;res.setHeader('Location',catalogCopies[path]);res.setHeader('Cache-Control','public, max-age=3600, s-maxage=86400');res.end();return;}
  let blob;
  try{blob=await readBlob(path,{access:'private'});}
@@ -27,8 +29,13 @@ export async function serveCatalogImage(path,res,readBlob=get,{head=false}={}){
   throw error;
  }
  if(!blob?.stream)throw Object.assign(new Error('Imagem não encontrada.'),{status:404});
- res.setHeader('Content-Type',blob.blob.contentType);
+ res.setHeader('Content-Type',width?'image/webp':blob.blob.contentType);
  res.setHeader('Cache-Control','public, max-age=86400, s-maxage=86400');
  if(head){await blob.stream.cancel();res.end();return;}
+ if(width){
+  const bytes=Buffer.from(await new Response(blob.stream).arrayBuffer());
+  const image=await sharp(bytes,{limitInputPixels:30_000_000,failOn:'error'}).rotate().resize({width:Number(width),withoutEnlargement:true}).webp({quality:82,effort:4}).toBuffer();
+  res.end(image);return;
+ }
  await pipeline(Readable.fromWeb(blob.stream),res);
 }

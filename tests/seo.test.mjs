@@ -62,7 +62,7 @@ test('institutional structured data and sitemap use the same published sharing a
  assert.deepEqual(sitemapEntries({collections:[],products:[]}).find(x=>x.url===SITE_ORIGIN+'/pt').images,[SITE_ORIGIN+SITE_SHARE_IMAGE]);
 });
 
-test('promotion has a dedicated share card and canonical sitemap entry',()=>{
+test('expired promotion retains its share card but is excluded from search',()=>{
  const metadata=promotionMetadata('pt');
  assert.equal(metadata.alternates.canonical,SITE_ORIGIN+'/pt/promocao');
  assert.equal(metadata.openGraph.url,metadata.alternates.canonical);
@@ -75,5 +75,6 @@ test('promotion has a dedicated share card and canonical sitemap entry',()=>{
  assert.match(metadata.description,/modelo digital/);
  assert.match(metadata.description,/30\/11\/2026/);
  assert.ok(metadata.description.length<=160);
- assert.deepEqual(sitemapEntries({collections:[],products:[]}).find(x=>x.url===metadata.alternates.canonical).images,[SITE_ORIGIN+PROMOTION_SHARE_IMAGE]);
+ assert.equal(metadata.robots.index,false);
+ assert.equal(sitemapEntries({collections:[],products:[]}).find(x=>x.url===metadata.alternates.canonical),undefined);
 });

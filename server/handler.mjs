@@ -154,7 +154,7 @@ export default async function handler(req,res){
    const record=await readRecord(`logos/${id}.json`);if(!record)fail('Logo não encontrada.',404);
    res.setHeader('Content-Type','image/webp');res.setHeader('Cache-Control',approved?'public, max-age=60':'private, no-store');return res.end(Buffer.from(record.data.base64,'base64'));
   }
-  if(['GET','HEAD'].includes(method)&&route==='media')return await serveCatalogImage(url.searchParams.get('path'),res,undefined,{head:method==='HEAD'});
+  if(['GET','HEAD'].includes(method)&&route==='media')return await serveCatalogImage(url.searchParams.get('path'),res,undefined,{head:method==='HEAD',width:url.searchParams.get('w')});
   if(['GET','POST'].includes(method)&&route==='download'){const member=await requireClub(req);await rateLimit(req,'file-download',120,600_000,member.id);await safelyAttributeBanner(req,member);const {data}=await getCatalog();return await handleDownloadConsent({req,res,url,member,data});}
   if(method==='GET'&&route==='polls/click-sanctis')return json(res,200,await readPoll(req,res));
   if(method==='GET'&&route==='polls/click-sanctis-3')return json(res,200,await readPoll3(req,res));

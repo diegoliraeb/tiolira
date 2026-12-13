@@ -76,7 +76,7 @@ export default function StoreNetwork({lang,catalog}){
   }catch{setMessage(t.registrationError)}
   finally{submitting.current=false;setBusy(false)}
  }
- return <section className="store-section wrap section" id="lojas">
+ return <section className="store-section wrap section">
   <div className="store-heading"><div><p className="eyebrow">{t.shopEyebrow}</p><h2>{t.shopTitle}</h2></div><p>{t.shopIntro}</p></div>
   <div className="network-benefit"><span aria-hidden="true">✦</span><div><h3>{t.networkBenefitTitle}</h3><p>{t.networkBenefit}</p></div><button className="button primary" onClick={openRegistration}>{t.join} ↗</button></div>
   {sent&&<p className="notice registration-receipt" role="status">{t.sent} {directoryPublished?t.directoryPublished:t.directoryPending}</p>}
