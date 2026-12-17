@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PREMIUM_PACK_ID,premiumPackMembers,premiumPackPrice} from '../lib/click-sanctis-premium-pack.mjs';
+import {PREMIUM_PACK_ID,PREMIUM_PACK_II_ID,PREMIUM_PACK_COMBO_ID,premiumPackMembers,premiumPackPrice} from '../lib/click-sanctis-premium-pack.mjs';
 import {quoteCart} from '../server/commerce.mjs';
 import {discountQuote} from '../server/cart-coupons.mjs';
 import {cartSelection,collectionUpsells,addCartOffer} from '../lib/cart-lines.mjs';
@@ -9,6 +9,10 @@ const saints=['Nossa Senhora Aparecida','Sagrado Coração de Jesus','Santa Rita
 const products=saints.map((saint,index)=>({id:`box-${index}`,name:`Caixa Premium I - ${saint}`,collection:'sanctis',published:true,exclusive:false,access:'paid',subscriberPurchaseOnly:true,priceCents:index===0?990:590,image:'/box.png',filePath:'models/box.3mf'}));
 const data={collections:[{id:'sanctis',published:true,free:false,comingSoon:false}],products};
 const pack=[{kind:'collection',id:PREMIUM_PACK_ID}];
+const second=Array.from({length:10},(_,index)=>({id:`special-${index}`,name:`Caixa Especial II · Santo ${index+1}`,collection:'sanctis-ii',published:true,exclusive:false,access:'paid',subscriberPurchaseOnly:true,priceCents:590,image:'/box-ii.png',filePath:'models/box-ii.3mf'}));
+const bothData={collections:[...data.collections,{id:'sanctis-ii',published:true,free:false,comingSoon:false}],products:[...products,...second]};
+const secondPack=[{kind:'collection',id:PREMIUM_PACK_II_ID}];
+const comboPack=[{kind:'collection',id:PREMIUM_PACK_COMBO_ID}];
 
 test('Premium pack has exactly ten paid boxes, then stacks the existing subscriber discount',()=>{
  assert.equal(premiumPackMembers(products).length,10);
@@ -48,4 +52,42 @@ test('Choosing one box offers the complete pack and replaces the single box in t
  const selected=addCartOffer(cart,upsell[0]);
  assert.deepEqual(selected,pack);
  assert.equal(cartSelection(client,selected).total,5103);
+});
+
+test('Pack II requires ten published paid boxes and discounts only boxes still missing',()=>{
+ assert.equal(premiumPackMembers(bothData.products,PREMIUM_PACK_II_ID).length,10);
+ assert.throws(()=>quoteCart(bothData,secondPack),{status:403});
+ assert.equal(quoteCart(bothData,secondPack,new Set(),true).totalCents,5310);
+ const owned=new Set(['special-0']);
+ const quote=quoteCart(bothData,secondPack,owned,true);
+ assert.equal(quote.totalCents,4779);
+ assert.equal(quote.productIds.length,9);
+ assert.equal(quote.overlap.length,0);
+ assert.throws(()=>quoteCart({...bothData,products:bothData.products.slice(0,-1)},secondPack,new Set(),true),/não está disponível/);
+});
+
+test('Full I owner receives the larger discount on II; combo and both packs charge 15 percent before subscriber discount',()=>{
+ const allI=new Set(products.map(p=>p.id));
+ const upgrade=quoteCart(bothData,secondPack,allI,true);
+ assert.equal(upgrade.totalCents,5015);
+ assert.equal(discountQuote(upgrade,'',[],Date.now(),undefined,undefined,true).totalCents,4513);
+ const combined=quoteCart(bothData,comboPack,new Set(),true);
+ assert.equal(combined.productIds.length,20);
+ assert.equal(combined.totalCents,10370);
+ assert.equal(discountQuote(combined,'',[],Date.now(),undefined,undefined,true).totalCents,9333);
+ assert.equal(quoteCart(bothData,[...pack,...secondPack],new Set(),true).totalCents,10370);
+ assert.equal(quoteCart(bothData,[...pack,...secondPack,...comboPack],new Set(),true).items.length,1);
+ const oneOwned=quoteCart(bothData,comboPack,new Set(['box-0','special-0']),true);
+ assert.equal(oneOwned.productIds.length,18);
+ assert.equal(oneOwned.overlap.length,0);
+});
+
+test('Client cart shows the same amount as server when two packs are chosen',()=>{
+ const firstOffer={id:PREMIUM_PACK_ID,name:'Pack I',priceCents:5670,comboPriceCents:5355,productIds:products.map(p=>p.id),premiumPack:true,owned:false,image:'/box.png'};
+ const secondOffer={id:PREMIUM_PACK_II_ID,name:'Pack II',priceCents:5310,comboPriceCents:5015,productIds:second.map(p=>p.id),premiumPack:true,owned:false,image:'/box.png'};
+ const comboOffer={id:PREMIUM_PACK_COMBO_ID,kind:'collection',name:'I + II',priceCents:10370,comboPriceCents:10370,productIds:[...firstOffer.productIds,...secondOffer.productIds],premiumPack:true,owned:false,image:'/box.png'};
+ const client={products:[...products,...second],collections:[firstOffer,secondOffer,comboOffer],subscriberDiscountActive:true};
+ assert.equal(cartSelection(client,[...pack,...secondPack]).total,9333);
+ assert.equal(cartSelection(client,comboPack).total,9333);
+ assert.deepEqual(addCartOffer([...pack,...secondPack],comboOffer),comboPack);
 });
