@@ -36,7 +36,7 @@ const paid=o=>o.status==='paid'&&currentOrderEnvironment(o);
 export const isPaidProduct=p=>p.access==='paid'||Number(p.priceCents)>0;
 export const canPurchaseProduct=(p,data,annual=false)=>Boolean((!p.subscriberPurchaseOnly||annual)&&p.published&&!p.exclusive&&p.access==='paid'&&hasProductFiles(p)&&p.priceCents>0&&data.collections.some(c=>c.id===p.collection&&c.published&&!c.free&&!c.comingSoon));
 const premiumPackIds=new Set([PREMIUM_PACK_ID,PREMIUM_PACK_II_ID,PREMIUM_PACK_COMBO_ID]);
-const premiumPackName=id=>id===PREMIUM_PACK_ID?'Pack Caixas Premium · Click Sanctis I':id===PREMIUM_PACK_II_ID?'Pack Caixas Especiais · Click Sanctis II':'Coleção completa de caixas · Click Sanctis I + II';
+const premiumPackName=id=>id===PREMIUM_PACK_ID?'Pack Caixas Premium · Click Sanctis I':id===PREMIUM_PACK_II_ID?'Pack Caixas Premium · Click Sanctis II':'Coleção completa de caixas · Click Sanctis I + II';
 export function assertCollectionsReleased(data,selections){
  const preparing=new Set(data.collections.filter(c=>c.comingSoon).map(c=>c.id));
  if(selections.some(item=>item.kind==='collection'&&premiumPackIds.has(item.id)?premiumPackMembers(data.products,item.id).some(p=>preparing.has(p.collection)):preparing.has(item.kind==='collection'?item.id:data.products.find(p=>p.id===item.id)?.collection)))fail('Esta coleção está em preparação. As compras estarão disponíveis após o lançamento.',409);
