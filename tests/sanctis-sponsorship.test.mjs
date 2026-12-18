@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion} from '../server/sanctis-sponsorship.mjs';
 
-const poll={results:[{id:'luzia',name:'Santa Luzia',votes:44,rank:1},{id:'rafael',name:'São Rafael Arcanjo',votes:41,rank:3}]};
+const poll={results:[{id:'luzia',name:'Santa Luzia',votes:24,rank:12},{id:'rafael',name:'São Rafael Arcanjo',votes:23,rank:13}]};
 const contribution=(id,candidateId,amountCents,paidAt,status='paid')=>({id,candidateId,amountCents,paidAt,status,environment:'production'});
 
 test('only confirmed support in the current environment advances a saint to the R$ 150 goal',()=>{
@@ -21,20 +21,23 @@ test('only confirmed support in the current environment advances a saint to the 
 test('the first completed goal gets priority, including approved community suggestions',()=>{
  const record={suggestions:[{id:'comunidade-1',name:'Santa Ana',status:'approved'},{id:'comunidade-2',name:'Outra',status:'pending'}],stages:{rafael:'creating'},contributions:[contribution('a','rafael',15000,'2026-12-18T12:00:00Z'),contribution('b','luzia',15000,'2026-12-18T12:01:00Z'),contribution('c','comunidade-1',15000,'2026-12-18T12:02:00Z')]};
  const rows=sponsorshipCandidates(poll,record,'production');
- assert.equal(rows.length,48);
+ assert.equal(rows.length,59);
  assert.deepEqual(['luzia','rafael','comunidade-1'].map(id=>rows.find(row=>row.id===id).queuePosition),[2,1,3]);
  assert.equal(rows.find(row=>row.id==='rafael').stage,'creating');
  record.stages.rafael='done';
  assert.deepEqual(['luzia','rafael','comunidade-1'].map(id=>sponsorshipCandidates(poll,record,'production').find(row=>row.id===id).queuePosition),[1,null,2]);
 });
 
-test('adds 45 distinct candidates without replacing poll nominees',()=>{
- assert.equal(additionalSaints.length,45);
- assert.equal(new Set(additionalSaints.map(normalizeSponsorshipName)).size,45);
+test('excludes the chosen Part III saints and adds 56 distinct candidates',()=>{
+ assert.equal(additionalSaints.length,56);
+ assert.equal(new Set(additionalSaints.map(normalizeSponsorshipName)).size,56);
  const rows=sponsorshipCandidates(poll,null,'production');
- assert.equal(rows.length,47);
+ assert.equal(rows.length,58);
  assert.ok(rows.some(row=>row.name==='Santa Teresa de Calcutá (Madre Teresa)'));
  assert.ok(rows.some(row=>row.name==='Santa Luzia'));
+ const withWinners=sponsorshipCandidates({results:[...poll.results,{id:'winner',name:'São Pedro',votes:36,rank:4},{id:'tie',name:'Nossa Senhora das Dores',votes:25,rank:10}]},null,'production');
+ assert.equal(withWinners.length,58);
+ assert.ok(!withWinners.some(row=>row.id==='winner'||row.id==='tie'));
 });
 
 test('new suggestions stay private until the creator approves them',async()=>{
