@@ -5,6 +5,7 @@ const fail=(message,status)=>{throw Object.assign(Error(message),{status});};
 export function requestBodyLimit(route){
  if(route==='admin/download-traces/inspect')return 4096;
  if(route==='polls/click-sanctis')return 2048;
+ if(route.startsWith('sanctis-sponsorship/'))return 4096;
  if(route==='admin/upload')return 35_500_000;
  if(['club/print-rewards/photo','stores/apply','club/profile','club/reviews','club/messages','admin/messages','admin/stores'].includes(route))return 3_100_000;
  if(/^(admin|club)\/(login|setup|forgot-password|reset-password|change-temporary-password|logout)$/.test(route))return 16_384;

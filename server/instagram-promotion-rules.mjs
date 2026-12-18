@@ -39,7 +39,8 @@ export function validPromotionComment(comment, binding, config) {
     distinctFriendMentions(comment.text, binding.username).length >= 2);
 }
 export function promotionOpen(config, now = Date.now()) {
-  return Boolean(config.active && config.mediaId && config.postUrl && now >= Date.parse(config.startsAt) && now <= Date.parse(config.endsAt));
+  // This Noel campaign was retired permanently after its original deadline.
+  return Boolean(now < Date.parse('2026-12-01T02:59:59.999Z') && config.active && config.mediaId && config.postUrl && now >= Date.parse(config.startsAt) && now <= Date.parse(config.endsAt));
 }
 export function promotionLinkEvents(payload) {
   if (payload?.object !== 'instagram' || !Array.isArray(payload.entry)) return [];

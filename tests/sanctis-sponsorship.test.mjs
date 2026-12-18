@@ -4,7 +4,7 @@ import {sponsorshipCandidates,SPONSORSHIP_GOAL_CENTS,additionalSaints,normalizeS
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion} from '../server/sanctis-sponsorship.mjs';
+import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion,startSponsorship,sponsorshipPayment,receiveSponsorshipWebhook} from '../server/sanctis-sponsorship.mjs';
 
 const poll={results:[{id:'luzia',name:'Santa Luzia',votes:24,rank:12},{id:'rafael',name:'São Rafael Arcanjo',votes:23,rank:13}]};
 const contribution=(id,candidateId,amountCents,paidAt,status='paid')=>({id,candidateId,amountCents,paidAt,status,environment:'production'});
@@ -55,4 +55,42 @@ test('new suggestions stay private until the creator approves them',async()=>{
   assert.equal((await sponsorshipBoard()).candidates.some(item=>item.name==='Santa Rita Nova'),true);
   await assert.rejects(proposeSponsorship({name:'Santa Rita Nova'}),{status:409});
  }finally{delete process.env.LOCAL_DATA_DIR;await rm(directory,{recursive:true,force:true});}
+});
+
+test('creates a one-time Pix and counts support only after provider confirmation',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'tiolira-sponsor-pix-'));
+ const original={fetch:globalThis.fetch,local:process.env.LOCAL_DATA_DIR,key:process.env.ASAAS_API_KEY,token:process.env.ASAAS_WEBHOOK_TOKEN,environment:process.env.ASAAS_ENVIRONMENT};
+ process.env.LOCAL_DATA_DIR=directory;process.env.ASAAS_API_KEY='test-key';process.env.ASAAS_WEBHOOK_TOKEN='x'.repeat(32);process.env.ASAAS_ENVIRONMENT='sandbox';
+ const calls=[];let confirmed=false;
+ const payment={id:'pay_test123',customer:'cus_test123',externalReference:'',value:12.5,status:'PENDING',invoiceUrl:'https://www.asaas.com/i/test'};
+ globalThis.fetch=async(url,options={})=>{
+  const path=new URL(url).pathname,body=options.body?JSON.parse(options.body):null;calls.push({path,method:options.method||'GET',body});
+  let result;
+  if(path==='/v3/customers'&&options.method==='POST')result={id:'cus_test123'};
+  else if(path==='/v3/customers')result={data:[]};
+  else if(path==='/v3/payments'&&options.method==='POST'){assert.equal(body.billingType,'PIX');assert.equal(body.value,12.5);assert.equal(body.customer,'cus_test123');payment.externalReference=body.externalReference;result={...payment};}
+  else if(path==='/v3/payments/pay_test123')result={...payment,status:confirmed?'CONFIRMED':'PENDING'};
+  else if(path==='/v3/payments/pay_test123/pixQrCode')result={payload:'000201PIXTEST',encodedImage:'aGVsbG8=',expirationDate:'2026-12-21'};
+  else throw Error(`Unexpected Asaas request ${path}`);
+  return new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ try{
+  const candidate=(await sponsorshipBoard()).candidates[0],requestId='38375d7e-946a-4ed5-90ea-f869c18aef65';
+  const started=await startSponsorship({requestId,candidateId:candidate.id,amountCents:1250,name:'Teste de Apoio',email:'teste@example.com',cpfCnpj:'52998224725',accepted:true});
+  assert.equal(started.status,'pending');
+  assert.equal((await sponsorshipPayment(started.id)).pix.payload,'000201PIXTEST');
+  assert.equal((await sponsorshipBoard()).candidates.find(row=>row.id===candidate.id).raisedCents,0);
+  confirmed=true;
+  assert.equal(await receiveSponsorshipWebhook({id:'evt_1',payment:{id:payment.id,externalReference:started.id}}),true);
+  assert.equal((await sponsorshipBoard()).candidates.find(row=>row.id===candidate.id).raisedCents,1250);
+  await receiveSponsorshipWebhook({id:'evt_1',payment:{id:payment.id,externalReference:started.id}});
+  assert.equal((await sponsorshipBoard()).candidates.find(row=>row.id===candidate.id).raisedCents,1250);
+  assert.equal(calls.filter(call=>call.path==='/v3/payments'&&call.method==='POST').length,1);
+  assert.ok(!calls.some(call=>call.path.includes('/subscriptions')));
+  assert.equal((await adminSponsorships()).contributions[0].status,'paid');
+ }finally{
+  globalThis.fetch=original.fetch;
+  for(const [key,value] of [['LOCAL_DATA_DIR',original.local],['ASAAS_API_KEY',original.key],['ASAAS_WEBHOOK_TOKEN',original.token],['ASAAS_ENVIRONMENT',original.environment]])if(value===undefined)delete process.env[key];else process.env[key]=value;
+  await rm(directory,{recursive:true,force:true});
+ }
 });
