@@ -9,7 +9,7 @@ import {readRecord,updateRecord} from './store.mjs';
 const KEY='click-sanctis-sponsorship.json';
 const POLL_KEY=`polls/${POLL_ID}.json`;
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
-const state=value=>value||{contributions:[],suggestions:[],stages:{}};
+const state=value=>value||{contributions:[],suggestions:[],stages:{},progress:{}};
 const uuid=z.string().uuid();
 const sponsorSchema=z.object({requestId:uuid,candidateId:z.string().min(1).max(100),amountCents:z.number().int().min(SPONSORSHIP_MIN_CENTS).max(SPONSORSHIP_GOAL_CENTS),name:z.string().trim().min(2).max(100),email:z.email().max(254),cpfCnpj:z.string().max(30),accepted:z.literal(true)});
 const revokedStates=new Set(['REFUNDED','REFUND_REQUESTED','REFUND_IN_PROGRESS','CHARGEBACK_REQUESTED','CHARGEBACK_DISPUTE','AWAITING_CHARGEBACK_REVERSAL']);
@@ -42,11 +42,16 @@ export async function reviewSponsorshipSuggestion(input){
  return adminSponsorships();
 }
 export async function setSponsorshipStage(input){
- const parsed=z.object({id:z.string().max(100),stage:z.enum(['open','creating','done'])}).parse(input);
+ const parsed=z.object({id:z.string().min(1).max(100),stage:z.enum(['open','creating','created','testing','released']),imageUrl:z.string().max(1000).default(''),releaseUrl:z.string().max(1000).default('')}).parse(input);
  const current=await candidates(state((await readRecord(KEY))?.data)),candidate=current.find(row=>row.id===parsed.id);
  if(!candidate)fail('Santo não encontrado.',404);
  if(parsed.stage!=='open'&&!candidate.fundedAt)fail('A meta precisa ser alcançada antes de iniciar a criação.',409);
- await updateRecord(KEY,old=>{const data=state(old);data.stages[parsed.id]=parsed.stage;return data;});
+ const imageUrl=parsed.imageUrl.trim(),releaseUrl=parsed.releaseUrl.trim();
+ if(imageUrl){const url=new URL(imageUrl,'https://www.tiolira.com.br');if(!imageUrl.startsWith('/')||imageUrl.startsWith('//')||url.origin!=='https://www.tiolira.com.br'||url.pathname!=='/api/media'||!/^images\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/.test(url.searchParams.get('path')||''))fail('Use uma imagem enviada pelo painel.');}
+ if(['created','testing','released'].includes(parsed.stage)&&!imageUrl)fail('Envie a imagem da peça criada antes de avançar.');
+ if(releaseUrl){const url=new URL(releaseUrl,'https://www.tiolira.com.br');if(releaseUrl.startsWith('//')||url.protocol!=='https:'||url.username||url.password||(!releaseUrl.startsWith('/')&&!releaseUrl.startsWith('https://')))fail('Informe um link HTTPS válido para a obra.');}
+ if(parsed.stage==='released'&&!releaseUrl)fail('Informe o link da obra para marcar como liberada.');
+ await updateRecord(KEY,old=>{const data=state(old);data.progress??={};data.progress[parsed.id]={stage:parsed.stage,imageUrl,releaseUrl,updatedAt:new Date().toISOString()};return data;});
  return adminSponsorships();
 }
 
