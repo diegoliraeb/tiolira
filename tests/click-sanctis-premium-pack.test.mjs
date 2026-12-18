@@ -9,8 +9,9 @@ const saints=['Nossa Senhora Aparecida','Sagrado Coração de Jesus','Santa Rita
 const products=saints.map((saint,index)=>({id:`box-${index}`,name:`Caixa Premium I - ${saint}`,collection:'sanctis',published:true,exclusive:false,access:'paid',subscriberPurchaseOnly:true,priceCents:index===0?990:590,image:'/box.png',filePath:'models/box.3mf'}));
 const data={collections:[{id:'sanctis',published:true,free:false,comingSoon:false}],products};
 const pack=[{kind:'collection',id:PREMIUM_PACK_ID}];
-const second=Array.from({length:10},(_,index)=>({id:`special-${index}`,name:`Caixa Especial II · Santo ${index+1}`,collection:'sanctis-ii',published:true,exclusive:false,access:'paid',subscriberPurchaseOnly:true,priceCents:590,image:'/box-ii.png',filePath:'models/box-ii.3mf'}));
-const bothData={collections:[...data.collections,{id:'sanctis-ii',published:true,free:false,comingSoon:false}],products:[...products,...second]};
+const secondNames=['Caixa Premium II · Imaculado Coração de Maria','Caixa Premium II · São Gabriel Arcanjo','Caixa Premium II · Santo Expedito','Caixa Premium II · Santa Dulce dos Pobres','Caixa Especial II · São Carlo Acutis','Caixa Especial II · Nossa Senhora de Fátima','Caixa Especial II · Nossa Senhora Desatadora dos Nós','Caixa Especial II · Nossa Senhora de Guadalupe','Caixa Especial II · Jesus Misericordioso','Caixa Especial II · Nossa Senhora das Graças'];
+const second=secondNames.map((name,index)=>({id:`special-${index}`,name,collection:'sanctis-accessories',published:true,exclusive:false,access:'paid',subscriberPurchaseOnly:true,priceCents:590,image:'/box-ii.png',filePath:'models/box-ii.3mf'}));
+const bothData={collections:[...data.collections,{id:'sanctis-accessories',published:true,free:false,comingSoon:false}],products:[...products,...second]};
 const secondPack=[{kind:'collection',id:PREMIUM_PACK_II_ID}];
 const comboPack=[{kind:'collection',id:PREMIUM_PACK_COMBO_ID}];
 
