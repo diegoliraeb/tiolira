@@ -110,3 +110,5 @@
  :is(body,#tl-vivo) .tl-club-button{padding:10px 12px}
  .tl-club-arrow{display:none}
 }
+/* Click Sanctis sponsorship invitation above the public navigation and in the partner area. */
+.sponsorship-strip{display:flex;align-items:center;justify-content:center;gap:12px 24px;flex-wrap:wrap;padding:10px 16px;background:#314d39;color:#fffaf0;text-align:center;font:500 13px/1.45 'DM Sans',Arial,sans-serif}.sponsorship-strip a{color:#fffaf0;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}.sponsorship-strip a:hover{color:#f2d49e}.sponsorship-strip-partner{border-radius:10px;margin:0 0 18px;padding:14px 18px}.sponsorship-strip :focus-visible{outline:2px solid #f2d49e;outline-offset:3px}@media(max-width:600px){.sponsorship-strip{font-size:12px;gap:4px 12px;padding:10px 14px}.sponsorship-strip-partner{margin-bottom:14px}}

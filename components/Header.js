@@ -27,6 +27,7 @@ export default function Header({lang,onWorks}){
  useEffect(()=>{setOpen(false)},[path]);
  const languageLinks=()=>languages.map(l=><Link key={l} href={path.replace(/^\/(pt|en|es|fr)(?=\/|$)/,`/${l}`)} onClick={close} lang={l} title={localeNames[l]} aria-current={l===lang?'page':undefined}>{l.toUpperCase()}</Link>);
  return <>
+  {lang==='pt'&&<aside className="sponsorship-strip" aria-label="Apoie a próxima criação"><span>Ajude a escolher a próxima criação do Click Sanctis. Apoie seu santo favorito com Pix avulso.</span><Link href="/pt/click-sanctis-patrocinio">Ver como funciona <span aria-hidden="true">→</span></Link></aside>}
   <header className="tl-site-header">
    <Link className="tl-brand" href={`/${lang}`} onNavigate={()=>navigate(`/${lang}`)} aria-label="Tio Lira"><img src="/assets/tl-monogram-3d.webp" width="42" height="42" alt=""/><span>tio lira<small>{t.studio}</small></span></Link>
    <nav className="tl-desktop-nav" aria-label={copy.browse}>{links.slice(0,4).map(link=><Link key={link.href} href={link.href} onNavigate={()=>navigate(link.href)} onClick={link.onClick}>{link.label}</Link>)}</nav>
