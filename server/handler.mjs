@@ -5,6 +5,7 @@ import {issueProductCommercialLicense,adminCommercialRights} from './commercial-
 import {subscriberGroup} from './subscriber-group.mjs';
 import {readPoll,votePoll} from './click-sanctis-poll.mjs';
 import {readPoll3,votePoll3} from './click-sanctis-poll-3.mjs';
+import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion,setSponsorshipStage,startSponsorship,sponsorshipPayment,receiveSponsorshipWebhook} from './sanctis-sponsorship.mjs';
 import {pauseMakerworldLinks} from './makerworld-pause.mjs';
 import {correctMemberEmail,mergeDuplicateMember,inspectAnnualPayment,recordDirectAnnualPayment,activateManualAnnual,searchAnnualMembers} from './admin-member-support.mjs';
 import {submitMakerworldLink,withdrawMakerworldLink,reviewMakerworldLink,makerworldLinksReport} from './makerworld-links.mjs';
@@ -80,7 +81,7 @@ export default async function handler(req,res){
   if(method==='POST'&&route==='webhooks/paypal'){let raw=typeof req.body==='string'?req.body:null;if(raw===null&&req.body!==undefined)fail('Webhook exige corpo original.',400);if(raw===null){const chunks=[];let size=0;for await(const part of req){size+=Buffer.byteLength(part);if(size>1_000_000)fail('Evento muito grande.',413);chunks.push(Buffer.from(part));}raw=Buffer.concat(chunks).toString('utf8');}await receivePaypalWebhook(req.headers,raw);return json(res,200,{received:true});}
   if(method==='POST'&&route==='webhooks/email-delivery'){let raw=typeof req.body==='string'?req.body:null;if(raw===null&&req.body!==undefined)fail('Webhook exige corpo original.',400);if(raw===null){const chunks=[];let size=0;for await(const part of req){size+=Buffer.byteLength(part);if(size>1_000_000)fail('Evento muito grande.',413);chunks.push(Buffer.from(part));}raw=Buffer.concat(chunks).toString('utf8');}await receiveEmailDelivery(req.headers,raw);return json(res,200,{received:true});}
   if(method==='POST'&&route==='webhooks/purchase-email'){assertWebhook(req);await receiveWebhook(await body(req,route),{emailRequired:true});return json(res,200,{received:true});}
-  if(method==='POST'&&route==='webhooks/asaas'){assertWebhook(req);await receiveWebhook(await body(req,route));return json(res,200,{received:true});}
+  if(method==='POST'&&route==='webhooks/asaas'){assertWebhook(req);const event=await body(req,route);if(!await receiveSponsorshipWebhook(event))await receiveWebhook(event);return json(res,200,{received:true});}
   if(method==='POST'&&route==='webhooks/maker-subscriptions'){assertWebhook(req);await subscriptionWebhook(await body(req,route));return json(res,200,{received:true});}
   if(method==='GET'&&route==='admin/makerworld-links'){await requireAdmin(req);return json(res,200,await makerworldLinksReport());}
   if(method==='GET'&&route==='club/maker-subscription')return json(res,200,await subscriptionDashboard(await requireClub(req)));
@@ -158,12 +159,19 @@ export default async function handler(req,res){
   if(['GET','POST'].includes(method)&&route==='download'){const member=await requireClub(req);await rateLimit(req,'file-download',120,600_000,member.id);await safelyAttributeBanner(req,member);const {data}=await getCatalog();return await handleDownloadConsent({req,res,url,member,data});}
   if(method==='GET'&&route==='polls/click-sanctis')return json(res,200,await readPoll(req,res));
   if(method==='GET'&&route==='polls/click-sanctis-3')return json(res,200,await readPoll3(req,res));
+  if(method==='GET'&&route==='sanctis-sponsorship')return json(res,200,await sponsorshipBoard());
+  if(method==='GET'&&route==='sanctis-sponsorship/payment'){await rateLimit(req,'sanctis-sponsorship-payment',30,60_000);return json(res,200,await sponsorshipPayment(url.searchParams.get('id')));}
+  if(method==='GET'&&route==='admin/sanctis-sponsorship'){await requireAdmin(req);return json(res,200,await adminSponsorships());}
   if(!['POST','PUT','DELETE'].includes(method))fail('Rota não encontrada.',404);
   assertOrigin(req);
   const input=await body(req,route);
   if(method==='POST'&&route==='admin/download-traces/inspect'){await requireAdmin(req);await rateLimit(req,'download-trace-inspect',30,60_000);return json(res,200,await lookupTrace(input));}
   if(method==='POST'&&route==='polls/click-sanctis')return json(res,200,await votePoll(req,res,input));
   if(method==='POST'&&route==='polls/click-sanctis-3')return json(res,200,await votePoll3(req,res,input));
+  if(method==='POST'&&route==='sanctis-sponsorship/suggest'){await rateLimit(req,'sanctis-sponsorship-suggestion',5,600_000);return json(res,200,await proposeSponsorship(input));}
+  if(method==='POST'&&route==='sanctis-sponsorship/create'){await rateLimit(req,'sanctis-sponsorship-create',5,600_000);return json(res,201,await startSponsorship(input));}
+  if(method==='POST'&&route==='admin/sanctis-sponsorship/suggestion'){await requireAdmin(req);return json(res,200,await reviewSponsorshipSuggestion(input));}
+  if(method==='POST'&&route==='admin/sanctis-sponsorship/stage'){await requireAdmin(req);return json(res,200,await setSponsorshipStage(input));}
   if(method==='POST'&&route==='club/print-rewards/claim'){const member=await requireClub(req);await rateLimit(req,'print-reward-claim',10,60_000,member.id);return json(res,200,await claimPrintReward(member,input));}
   if(method==='POST'&&route==='club/print-rewards/photo'){const member=await requireClub(req);await rateLimit(req,'print-reward-photo',30,600_000,member.id);return json(res,200,await uploadPrintRewardPhoto(member,input));}
   if(method==='POST'&&route==='club/print-rewards/submit'){const member=await requireClub(req);await rateLimit(req,'print-reward-submit',10,60_000,member.id);return json(res,200,await submitPrintReward(member,input));}
