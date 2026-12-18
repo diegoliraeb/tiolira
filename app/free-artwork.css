@@ -16,3 +16,32 @@
 .subscriber-purchase-notice .subscriber-purchase-requirement{margin:7px 0 0;font-size:13px;line-height:1.5;color:#553e2b}
 .partner-art-card .subscriber-purchase-notice{margin:0}
 @media(max-width:600px){.subscriber-purchase-badge{font-size:11px;padding:7px 8px}.subscriber-purchase-notice .subscriber-purchase-requirement{font-size:12px}}
+
+/* Click Sanctis I, II, III e Acessórios. As capas reservam os primeiros 23,5% para as tarjas. */
+.product-image:is(
+  [data-collection="e54f8dbc-ba00-4f64-8cee-efa097760e77"],
+  [data-collection="6bb101be-fea3-4a7d-b6b4-69ab5b3011fa"],
+  [data-collection="90ded156-79ab-4b5d-94db-58e62f17a7f6"],
+  [data-collection="29db0ab4-bc31-4a2f-9909-5741087cc774"]
+) {
+  container: sanctis-cover / inline-size;
+}
+@container sanctis-cover (max-width: 244px) {
+  .product-image > .free-artwork-ribbon {
+    top: 3cqi;
+    max-width: 96%;
+    padding: 2cqi 7px;
+    border-radius: 0 5px 5px 0;
+    font-size: clamp(10px, 6.4cqi, 11px);
+    line-height: 1.1;
+    letter-spacing: normal;
+    text-wrap: balance;
+  }
+  .product-image > .badge {
+    top: 3cqi;
+    left: 3cqi;
+    padding: 4px 6px;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+}
