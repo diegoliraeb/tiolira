@@ -18,6 +18,14 @@ test('only confirmed support in the current environment advances a saint to the 
  assert.equal(luzia.queuePosition,null);
 });
 
+test('shows the most supported saints first, preserving the original order for ties',()=>{
+ const record={contributions:[contribution('a','rafael',2500,'2026-12-18T12:00:00Z'),contribution('b','luzia',1000,'2026-12-18T12:01:00Z')]};
+ const rows=sponsorshipCandidates(poll,record,'production');
+ assert.deepEqual(rows.slice(0,2).map(row=>row.id),['rafael','luzia']);
+ record.contributions.push(contribution('c','luzia',1500,'2026-12-18T12:02:00Z'));
+ assert.deepEqual(sponsorshipCandidates(poll,record,'production').slice(0,2).map(row=>row.id),['luzia','rafael']);
+});
+
 test('the first completed goal gets priority, including approved community suggestions',()=>{
  const record={suggestions:[{id:'comunidade-1',name:'Santa Ana',status:'approved'},{id:'comunidade-2',name:'Outra',status:'pending'}],stages:{rafael:'creating'},contributions:[contribution('a','rafael',15000,'2026-12-18T12:00:00Z'),contribution('b','luzia',15000,'2026-12-18T12:01:00Z'),contribution('c','comunidade-1',15000,'2026-12-18T12:02:00Z')]};
  const rows=sponsorshipCandidates(poll,record,'production');
