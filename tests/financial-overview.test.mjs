@@ -33,13 +33,24 @@ test('comparison excludes future and same-period late payments; zero days are pr
  const result=buildFinancialOverview({commerce:{orders:rows}},envs,{count:7},now);assert.equal(result.summary.totalCents,1000);assert.equal(result.previous.totalCents,500);assert.equal(result.changePercent,100);assert.equal(result.series[0].totalCents,0);
  const empty=buildFinancialOverview({},envs,{mode:'month',count:12},now);assert.equal(empty.series.length,12);assert.equal(empty.summary.totalCents,0);assert.equal(empty.changePercent,null);
 });
+test('paid creation supports join daily and monthly revenue once, while pending and revoked stay out',()=>{
+ const contribution=(paymentId,status,amountCents,paidAt='2026-11-24T12:00:00Z')=>({paymentId,status,amountCents,paidAt,environment:'production'});
+ const records={commerce:{orders:[paid('piece',{totalCents:1000})]},sponsorship:{contributions:[contribution('pay_one','paid',1500),contribution('pay_two','paid',2500,'2026-11-23T12:00:00Z'),contribution('pay_pending','pending',3000),contribution('pay_revoked','revoked',4000),{...contribution('pay_sandbox','paid',5000),environment:'sandbox'}]}};
+ const daily=buildFinancialOverview(records,envs,{count:7},now);
+ assert.equal(daily.summary.sponsorshipsCents,4000);assert.equal(daily.summary.sponsorshipsCount,2);assert.equal(daily.summary.totalCents,5000);
+ assert.equal(daily.series.find(row=>row.key==='2026-11-24').sponsorshipsCents,1500);
+ assert.equal(daily.series.find(row=>row.key==='2026-11-23').sponsorshipsCents,2500);
+ const monthly=buildFinancialOverview(records,envs,{mode:'month',count:6},now);
+ assert.equal(monthly.summary.sponsorshipsCents,4000);assert.equal(monthly.series.find(row=>row.key==='2026-11').totalCents,5000);
+ assert.equal(buildFinancialOverview(records,envs,{currency:'USD'},now).summary.sponsorshipsCents,0);
+});
 test('admin-only report is no-store, aggregate-only and read-only',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'tiolira-finance-')),keys=['DATABASE_URL','POSTGRES_URL','VERCEL','BLOB_READ_WRITE_TOKEN','LOCAL_DATA_DIR','ASAAS_ENVIRONMENT','PAYPAL_ENVIRONMENT','ADMIN_SESSION_SECRET'],saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));for(const k of keys)delete process.env[k];Object.assign(process.env,{LOCAL_DATA_DIR:dir,ASAAS_ENVIRONMENT:'production',PAYPAL_ENVIRONMENT:'production',ADMIN_SESSION_SECRET:'finance-test-only-secret-at-least-32-characters'});
- const admin={version:randomUUID()},member={id:randomUUID(),version:randomUUID(),email:'private@example.invalid'},commerce={orders:[paid('real',{paidAt:new Date().toISOString(),memberEmail:member.email})],downloads:{},recentDownloads:[]};
+ const admin={version:randomUUID()},member={id:randomUUID(),version:randomUUID(),email:'private@example.invalid'},commerce={orders:[paid('real',{paidAt:new Date().toISOString(),memberEmail:member.email})],downloads:{},recentDownloads:[]},sponsorship={contributions:[{paymentId:'pay_support',status:'paid',amountCents:1500,paidAt:new Date().toISOString(),environment:'production',email:member.email}]};
  const call=async(query='',cookie='')=>{const out={headers:{}};await handler({method:'GET',url:'/api/admin/financial-overview'+query,headers:{host:'localhost',origin:'http://localhost',cookie},socket:{remoteAddress:'finance-test'}},{setHeader(k,v){out.headers[k]=v},set statusCode(s){out.status=s},end(v){out.body=JSON.parse(v)}});return out;};
- try{await writeRecord('admin.json',admin,null);await writeRecord('club-members.json',{members:[member]},null);await writeRecord('commerce.json',commerce,null);
+ try{await writeRecord('admin.json',admin,null);await writeRecord('club-members.json',{members:[member]},null);await writeRecord('commerce.json',commerce,null);await writeRecord('click-sanctis-sponsorship.json',sponsorship,null);
   const cookie=`tiolira_admin=${await makeSession(admin.version)}`,memberCookie=`tiolira_club=${await makeSession(member.version,{memberId:member.id})}`;
   assert.equal((await call()).status,401);assert.equal((await call('',memberCookie)).status,401);assert.equal((await call('?count=999',cookie)).status,400);
-  const response=await call('',cookie);assert.equal(response.status,200);assert.equal(response.headers['Cache-Control'],'private, no-store');assert.equal(response.body.summary.piecesCents,4990);assert.equal(JSON.stringify(response.body).includes(member.email),false);assert.deepEqual((await readRecord('commerce.json')).data,commerce);assert.equal(await readRecord('maker-license-purchases.json'),null);
+  const response=await call('',cookie);assert.equal(response.status,200);assert.equal(response.headers['Cache-Control'],'private, no-store');assert.equal(response.body.summary.piecesCents,4990);assert.equal(response.body.summary.sponsorshipsCents,1500);assert.equal(response.body.summary.totalCents,6490);assert.equal(JSON.stringify(response.body).includes(member.email),false);assert.deepEqual((await readRecord('commerce.json')).data,commerce);assert.deepEqual((await readRecord('click-sanctis-sponsorship.json')).data,sponsorship);assert.equal(await readRecord('maker-license-purchases.json'),null);
  }finally{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}await rm(dir,{recursive:true,force:true});}
 });
