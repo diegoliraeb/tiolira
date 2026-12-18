@@ -4,7 +4,8 @@ import {sponsorshipCandidates,SPONSORSHIP_GOAL_CENTS,additionalSaints,normalizeS
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion,startSponsorship,sponsorshipPayment,receiveSponsorshipWebhook} from '../server/sanctis-sponsorship.mjs';
+import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion,startSponsorship,sponsorshipPayment,receiveSponsorshipWebhook,setSponsorshipStage} from '../server/sanctis-sponsorship.mjs';
+import {updateRecord} from '../server/store.mjs';
 
 const poll={results:[{id:'luzia',name:'Santa Luzia',votes:24,rank:12},{id:'rafael',name:'São Rafael Arcanjo',votes:23,rank:13}]};
 const contribution=(id,candidateId,amountCents,paidAt,status='paid')=>({id,candidateId,amountCents,paidAt,status,environment:'production'});
@@ -34,6 +35,27 @@ test('the first completed goal gets priority, including approved community sugge
  assert.equal(rows.find(row=>row.id==='rafael').stage,'creating');
  record.stages.rafael='done';
  assert.deepEqual(['luzia','rafael','comunidade-1'].map(id=>sponsorshipCandidates(poll,record,'production').find(row=>row.id===id).queuePosition),[1,null,2]);
+});
+
+test('funded saints stay visible through creation, testing and release with image and link',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'tiolira-sponsor-stages-'));
+ const previous=process.env.LOCAL_DATA_DIR;process.env.LOCAL_DATA_DIR=directory;
+ try{
+  const candidate=(await sponsorshipBoard()).candidates[0],id=candidate.id;
+  await updateRecord('click-sanctis-sponsorship.json',()=>({contributions:[{...contribution('a',id,15000,'2026-12-18T12:00:00Z'),environment:'sandbox'}],suggestions:[],stages:{}}));
+  await setSponsorshipStage({id,stage:'creating'});
+  assert.equal((await sponsorshipBoard()).candidates.find(row=>row.id===id).stage,'creating');
+  await assert.rejects(setSponsorshipStage({id,stage:'created'}),{message:/imagem/});
+  const imageUrl='/api/media?path=images%2Fsaint.webp';
+  await setSponsorshipStage({id,stage:'created',imageUrl});
+  await setSponsorshipStage({id,stage:'testing',imageUrl});
+  await assert.rejects(setSponsorshipStage({id,stage:'released',imageUrl}),{message:/link/});
+  const releaseUrl='https://www.tiolira.com.br/pt/obras/santo';
+  await setSponsorshipStage({id,stage:'released',imageUrl,releaseUrl});
+  const released=(await sponsorshipBoard()).candidates.find(row=>row.id===id);
+  assert.equal(released.stage,'released');assert.equal(released.imageUrl,imageUrl);assert.equal(released.releaseUrl,releaseUrl);assert.equal(released.queuePosition,null);
+  assert.equal((await sponsorshipBoard()).candidates.some(row=>row.id===id),true);
+ }finally{if(previous===undefined)delete process.env.LOCAL_DATA_DIR;else process.env.LOCAL_DATA_DIR=previous;await rm(directory,{recursive:true,force:true})}
 });
 
 test('excludes the chosen Part III saints and adds 57 distinct candidates',()=>{
