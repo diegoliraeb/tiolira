@@ -23,6 +23,7 @@ import {instagramPromotion, partnerEmailVerification} from './instagram-promotio
 import {configureDeliveryTracking,receiveEmailDelivery,deliveryTrackingStatus} from './email-delivery-events.mjs';
 import {adminBrasileiraoCourtesy,prepareBrasileiraoCourtesy,releaseBrasileiraoCourtesy,runBrasileiraoCourtesyEmails} from './brasileirao-courtesy.mjs';
 import {readJsonBody,requestBodyLimit} from './request-security.mjs';
+import {registerCourseInterest,courseInterestReport,updateCourseInterest,runCourseWelcomeEmails} from './course-preinscriptions.mjs';
 import {adminCollectionAccess,saveCollectionAccess,saveProductAccess} from './collection-access.mjs';
 import {runProductUpdateEmails} from './product-update-email.mjs';
 import {runPurchaseEmailResends} from './purchase-email-resends.mjs';
@@ -104,7 +105,7 @@ export default async function handler(req,res){
    return res.end(Buffer.from(pdf));
   }
   if(method==='GET'&&route==='cron/gameday-prices'){assertReminderCron(req);const {refreshGamedayPrices}=await import('./gameday-pricing.mjs');return json(res,200,await refreshGamedayPrices());}
-  if(method==='GET'&&route==='cron/cart-reminders'){assertReminderCron(req);const subscriberWelcome=await runSubscriberWelcomeEmails();const clubCampaigns=await runClubCampaignQueue();const resends=await runPurchaseEmailResends();const productUpdates=await runProductUpdateEmails();const brasileiraoUpdate=await runBrasileiraoCourtesyEmails();return json(res,200,{...await runCartReminders(),purchaseResends:resends,productUpdates,brasileiraoUpdate,clubCampaigns,subscriberWelcome});}
+  if(method==='GET'&&route==='cron/cart-reminders'){assertReminderCron(req);const subscriberWelcome=await runSubscriberWelcomeEmails();const courseWelcome=await runCourseWelcomeEmails();const clubCampaigns=await runClubCampaignQueue();const resends=await runPurchaseEmailResends();const productUpdates=await runProductUpdateEmails();const brasileiraoUpdate=await runBrasileiraoCourtesyEmails();return json(res,200,{...await runCartReminders(),purchaseResends:resends,productUpdates,brasileiraoUpdate,clubCampaigns,subscriberWelcome,courseWelcome});}
   if(method==='GET'&&route==='reviews')return json(res,200,await publicReviews(url.searchParams.get('productId')));
   if(method==='GET'&&route==='club/feedback')return json(res,200,await memberFeedback(await requireClub(req)));
   if(method==='GET'&&route==='admin/analytics'){await requireAdmin(req);return json(res,200,await analyticsReport(url.searchParams.get('days')||30));}
@@ -163,9 +164,12 @@ export default async function handler(req,res){
   if(method==='GET'&&route==='sanctis-sponsorship')return json(res,200,await sponsorshipBoard());
   if(method==='GET'&&route==='sanctis-sponsorship/payment'){await rateLimit(req,'sanctis-sponsorship-payment',30,60_000);return json(res,200,await sponsorshipPayment(url.searchParams.get('id')));}
   if(method==='GET'&&route==='admin/sanctis-sponsorship'){await requireAdmin(req);return json(res,200,await adminSponsorships());}
+  if(method==='GET'&&route==='admin/course-preinscriptions'){await requireAdmin(req);return json(res,200,await courseInterestReport());}
   if(!['POST','PUT','DELETE'].includes(method))fail('Rota não encontrada.',404);
   assertOrigin(req);
   const input=await body(req,route);
+  if(method==='POST'&&route==='course-preinscriptions'){await rateLimit(req,'course-preinscriptions',5,3600_000);return json(res,201,await registerCourseInterest(input));}
+  if(method==='PUT'&&route==='admin/course-preinscriptions'){await requireAdmin(req);return json(res,200,await updateCourseInterest(input));}
   if(method==='POST'&&route==='admin/download-traces/inspect'){await requireAdmin(req);await rateLimit(req,'download-trace-inspect',30,60_000);return json(res,200,await lookupTrace(input));}
   if(method==='POST'&&route==='polls/click-sanctis')return json(res,200,await votePoll(req,res,input));
   if(method==='POST'&&route==='polls/click-sanctis-3')return json(res,200,await votePoll3(req,res,input));
