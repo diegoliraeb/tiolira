@@ -10,7 +10,7 @@ import seed from '../data/catalog.json' with {type:'json'};
 import {writeRecord,readRecord,updateRecord,getCatalog} from '../server/store.mjs';
 import {makeSession} from '../server/auth.mjs';
 import handler from '../server/handler.mjs';
-import {collectionAccess,adminCollectionAccess,saveCollectionAccess} from '../server/collection-access.mjs';
+import {collectionAccess,adminCollectionAccess,saveCollectionAccess,saveProductAccess} from '../server/collection-access.mjs';
 import {memberHasAccess,purchaseAccess,memberLicenses,quoteCheckout,checkout,shop} from '../server/commerce.mjs';
 import {clubDashboard} from '../server/club.mjs';
 import {serveProductDownload} from '../server/product-download.mjs';
@@ -82,6 +82,27 @@ test('individual collection grants: authorization, profiles, licenses, checkout,
    const view=await clubDashboard(member,(await getCatalog()).data);assert.equal(view.downloads.find(p=>p.id===product.id).priceCents,1290);assert.ok(!view.collections[0].complimentary);assert.ok(view.downloads.find(p=>p.id==='second').downloadUrl);
    assert.equal((await readRecord('commerce.json')).data.orders.length,1);
    await mutate(true);const grants=(await adminCollectionAccess({memberId:member.id})).grants;assert.equal(grants.length,2);assert.equal(grants.find(g=>g.id===grantId).active,false);assert.equal(grants.find(g=>g.id===grantId).revokedBy,admin.email);assert.notEqual((await memberLicenses(member)).find(l=>l.productId===product.id).code,originalCode);assert.equal((await call('club/licenses/download?code='+originalCode)).status,404);
+  });
+  await t.test('individual artwork grants only the chosen paid piece and can be revoked',async()=>{
+   const grant=async active=>saveProductAccess(admin,{memberId:other.id,productId:product.id,active,revision:(await readRecord('partner-product-access.json'))?.etag||null});
+   assert.equal((await call('admin/product-access',{session:otherCookie,method:'PUT'})).status,401);
+   assert.equal((await call('admin/product-access',{session:adminCookie,method:'PUT',origin:'https://evil.invalid'})).status,403);
+   await assert.rejects(()=>saveProductAccess(admin,{memberId:other.id,productId:'maker',active:true,revision:null}),/obra paga/);
+   await grant(true);
+   const access=await collectionAccess(other);
+   assert.deepEqual([...access.productIds],[product.id]);assert.equal(access.collectionIds.size,0);
+   assert.equal(await memberHasAccess(other,product.id),true);
+   assert.equal(await memberHasAccess(other,'second'),false);
+   const view=await clubDashboard(other,(await getCatalog()).data);
+   assert.equal(view.downloads.find(p=>p.id===product.id).priceCents,0);
+   assert.ok(view.downloads.find(p=>p.id===product.id).downloadUrl);
+   assert.equal(view.downloads.find(p=>p.id==='second').priceCents,1290);
+   assert.equal((await memberLicenses(other)).filter(l=>l.productId===product.id).length,1);
+   assert.equal((await readRecord('commerce.json')).data.orders.length,1);
+   assert.equal((await adminCollectionAccess({memberId:other.id})).productGrants.length,1);
+   await grant(false);
+   assert.equal(await memberHasAccess(other,product.id),false);
+   assert.equal((await memberLicenses(other)).some(l=>l.productId===product.id),false);
   });
  }finally{globalThis.fetch=originalFetch;for(const key of keys)env[key]===undefined?delete process.env[key]:process.env[key]=env[key];await rm(dir,{recursive:true,force:true});}
 });
