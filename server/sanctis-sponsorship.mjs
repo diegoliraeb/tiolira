@@ -2,9 +2,9 @@ import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {validBillingDocument} from '../lib/billing-document.mjs';
 import {POLL_ID,pollResults,validateSuggestion} from '../lib/click-sanctis-poll-3.mjs';
-import {SPONSORSHIP_GOAL_CENTS,SPONSORSHIP_MIN_CENTS,sponsorshipCandidates,normalizeSponsorshipName} from '../lib/sanctis-sponsorship.mjs';
+import {SPONSORSHIP_GOAL_CENTS,SPONSORSHIP_MIN_CENTS,sponsorshipCandidates,normalizeSponsorshipName,findExistingSponsorshipWork} from '../lib/sanctis-sponsorship.mjs';
 import {asaas,asaasConfig,invoiceUrl,paymentsReady} from './asaas.mjs';
-import {readRecord,updateRecord} from './store.mjs';
+import {getCatalog,readRecord,updateRecord} from './store.mjs';
 
 const KEY='click-sanctis-sponsorship.json';
 const POLL_KEY=`polls/${POLL_ID}.json`;
@@ -16,13 +16,21 @@ const revokedStates=new Set(['REFUNDED','REFUND_REQUESTED','REFUND_IN_PROGRESS',
 const publicPayment=row=>({id:row.id,candidateId:row.candidateId,amountCents:row.amountCents,status:row.status,paymentUrl:row.paymentUrl||null,paidAt:row.paidAt||null});
 
 async function candidates(record){return sponsorshipCandidates(pollResults((await readRecord(POLL_KEY))?.data,null),record,asaasConfig().environment);}
+async function existingWorks(){
+ const {data}=await getCatalog();
+ const collections=new Set(data.collections.filter(item=>item.published&&/^Click Sanctis(?:\s+[IVX]+)?$/i.test(item.name)).map(item=>item.id));
+ return data.products.filter(item=>item.published&&collections.has(item.collection)).map(item=>({name:item.name,url:`/pt/produto/${item.slug}`,access:item.access}));
+}
 export async function sponsorshipBoard(){
  const record=state((await readRecord(KEY))?.data);
- return {goalCents:SPONSORSHIP_GOAL_CENTS,minCents:SPONSORSHIP_MIN_CENTS,paymentsReady:paymentsReady(),candidates:await candidates(record)};
+ const [rows,works]=await Promise.all([candidates(record),existingWorks()]);
+ return {goalCents:SPONSORSHIP_GOAL_CENTS,minCents:SPONSORSHIP_MIN_CENTS,paymentsReady:paymentsReady(),existingWorks:works,candidates:rows.map(item=>({...item,existingWork:findExistingSponsorshipWork(item.name,works)||null}))};
 }
 export async function proposeSponsorship(input){
  const name=validateSuggestion(input?.name);
  if(!name)fail('Digite o nome do santo ou da devoção.');
+ const work=findExistingSponsorshipWork(name,await existingWorks());
+ if(work)fail(`Essa obra já existe na coleção: ${work.name}. Veja ${work.url}`,409);
  const existing=await candidates(state((await readRecord(KEY))?.data));
  if(existing.some(item=>normalizeSponsorshipName(item.name)===normalizeSponsorshipName(name)))fail('Esse nome já está na lista.',409);
  await updateRecord(KEY,old=>{
@@ -38,7 +46,8 @@ export async function adminSponsorships(){
 }
 export async function reviewSponsorshipSuggestion(input){
  const parsed=z.object({id:z.string().max(100),status:z.enum(['approved','rejected'])}).parse(input);
- await updateRecord(KEY,old=>{const data=state(old),item=data.suggestions.find(row=>row.id===parsed.id);if(!item)fail('Sugestão não encontrada.',404);if(item.status!=='pending')fail('Sugestão já revisada.',409);item.status=parsed.status;item.reviewedAt=new Date().toISOString();return data;});
+ const works=parsed.status==='approved'?await existingWorks():[];
+ await updateRecord(KEY,old=>{const data=state(old),item=data.suggestions.find(row=>row.id===parsed.id);if(!item)fail('Sugestão não encontrada.',404);if(item.status!=='pending')fail('Sugestão já revisada.',409);if(findExistingSponsorshipWork(item.name,works))fail('Essa obra já existe na coleção. Rejeite a sugestão duplicada.',409);item.status=parsed.status;item.reviewedAt=new Date().toISOString();return data;});
  return adminSponsorships();
 }
 export async function setSponsorshipStage(input){
@@ -76,13 +85,14 @@ export async function startSponsorship(input){
  const parsed=sponsorSchema.parse(input),cpfCnpj=parsed.cpfCnpj.replace(/\D/g,'');
  if(!validBillingDocument(cpfCnpj))fail('CPF ou CNPJ inválido. Confira os números para gerar o Pix.');
  if(!paymentsReady())fail('O Pix está temporariamente indisponível.',503);
- const environment=asaasConfig().environment,poll=pollResults((await readRecord(POLL_KEY))?.data,null);
+ const environment=asaasConfig().environment,poll=pollResults((await readRecord(POLL_KEY))?.data,null),works=await existingWorks();
  const id=randomUUID();let chosenId;
  await updateRecord(KEY,old=>{
   const data=state(old),existing=data.contributions.find(row=>row.requestId===parsed.requestId&&row.environment===environment);
   if(existing){if(existing.candidateId!==parsed.candidateId||existing.amountCents!==parsed.amountCents)fail('Este pedido já foi usado para outro apoio.',409);chosenId=existing.id;return data;}
   const candidate=sponsorshipCandidates(poll,data,environment).find(row=>row.id===parsed.candidateId);
   if(!candidate)fail('Santo não encontrado.',404);
+  if(findExistingSponsorshipWork(candidate.name,works))fail('Essa obra já existe na coleção. Não é necessário apoiá-la novamente.',409);
   if(candidate.fundedAt||candidate.stage!=='open')fail('Essa meta já foi alcançada. Escolha outro santo.',409);
   chosenId=id;data.contributions.push({id,requestId:parsed.requestId,candidateId:parsed.candidateId,amountCents:parsed.amountCents,name:parsed.name,email:parsed.email,environment,status:'creating',createdAt:new Date().toISOString()});return data;
  });
