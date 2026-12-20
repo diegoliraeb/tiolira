@@ -1,11 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sponsorshipCandidates,SPONSORSHIP_GOAL_CENTS,additionalSaints,normalizeSponsorshipName} from '../lib/sanctis-sponsorship.mjs';
+import {sponsorshipCandidates,SPONSORSHIP_GOAL_CENTS,additionalSaints,normalizeSponsorshipName,findExistingSponsorshipWork} from '../lib/sanctis-sponsorship.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sponsorshipBoard,proposeSponsorship,adminSponsorships,reviewSponsorshipSuggestion,startSponsorship,sponsorshipPayment,receiveSponsorshipWebhook,setSponsorshipStage} from '../server/sanctis-sponsorship.mjs';
 import {updateRecord} from '../server/store.mjs';
+import seed from '../data/catalog.json' with {type:'json'};
+
+test('recognizes existing Click Sanctis names with collection suffixes, accents and common aliases',()=>{
+ const works=[{name:'Santa Rita de Cássia · Click Sanctis',url:'/pt/produto/santa-rita'},
+  {name:'Madre Teresa de Calcutá · Click Sanctis III',url:'/pt/produto/madre-teresa'}];
+ assert.equal(findExistingSponsorshipWork('Santa Rita',works)?.url,'/pt/produto/santa-rita');
+ assert.equal(findExistingSponsorshipWork('Santa Rita de Cassia',works)?.url,'/pt/produto/santa-rita');
+ assert.equal(findExistingSponsorshipWork('Santa Teresa de Calcutá (Madre Teresa)',works)?.url,'/pt/produto/madre-teresa');
+ assert.equal(findExistingSponsorshipWork('Santa Luzia',works),undefined);
+});
+
+test('already published saints appear in search data and cannot be suggested again',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'tiolira-sponsor-existing-'));
+ const previous=process.env.LOCAL_DATA_DIR;process.env.LOCAL_DATA_DIR=directory;
+ try{
+  const catalog=structuredClone(seed);
+  catalog.collections.push({...catalog.collections[0],id:'click-sanctis-test',name:'Click Sanctis',published:true});
+  catalog.products.push({...catalog.products[0],id:'saint-test',slug:'santa-rita-de-cassia',name:'Santa Rita de Cássia · Click Sanctis',collection:'click-sanctis-test',published:true});
+  await updateRecord('catalog.json',()=>catalog);
+  const board=await sponsorshipBoard();
+  assert.equal(board.existingWorks.find(item=>item.name.includes('Santa Rita'))?.url,'/pt/produto/santa-rita-de-cassia');
+  await assert.rejects(proposeSponsorship({name:'Santa Rita'}),{status:409});
+ }finally{if(previous===undefined)delete process.env.LOCAL_DATA_DIR;else process.env.LOCAL_DATA_DIR=previous;await rm(directory,{recursive:true,force:true})}
+});
 
 const poll={results:[{id:'luzia',name:'Santa Luzia',votes:24,rank:12},{id:'rafael',name:'São Rafael Arcanjo',votes:23,rank:13}]};
 const contribution=(id,candidateId,amountCents,paidAt,status='paid')=>({id,candidateId,amountCents,paidAt,status,environment:'production'});
