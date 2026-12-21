@@ -11,13 +11,24 @@ export function paymentsReady(){return Boolean(asaasConfig().key&&process.env.AS
 export async function asaas(path,{method='GET',body,timeoutMs=15000}={}){
  const {base,key}=asaasConfig();
  if(!paymentsReady())throw Object.assign(new Error('Os pagamentos ainda não estão configurados.'),{status:503});
+ // Log only the API operation and technical error. Never log request bodies, keys or provider descriptions.
+ const operation=String(path).split('?')[0].split('/')[1]||'unknown';
  let response;
  try{response=await fetch(base+path,{method,headers:{access_token:key,'Content-Type':'application/json','User-Agent':'TioLira/1.0'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(timeoutMs)});}
- catch{throw Object.assign(new Error('Não foi possível confirmar a resposta do Asaas. Consulte o pedido antes de tentar novamente.'),{status:503,uncertain:true});}
+ catch(error){
+  const name=error?.name==='TimeoutError'?'TimeoutError':'NetworkError';
+  const code=typeof error?.cause?.code==='string'&&/^E[A-Z0-9_]{2,30}$/.test(error.cause.code)?error.cause.code:undefined;
+  console.error('Asaas transport failure',{operation,method,name,...(code?{code}:{})});
+  throw Object.assign(new Error('Não foi possível confirmar a resposta do Asaas. Consulte o pedido antes de tentar novamente.'),{status:503,uncertain:true});
+ }
  const data=await response.json().catch(()=>null);
  // Provider descriptions can contain private data: map only known errors to our own copy.
  if(response.status===400&&data?.errors?.some(e=>/CPF|CNPJ/i.test(e.description||'')&&/inválid|invalid/i.test(e.description||'')))throw Object.assign(Error(BILLING_DOCUMENT_ERROR),{status:400,code:'BILLING_DOCUMENT_INVALID',uncertain:false});
- if(!response.ok||!data)throw Object.assign(new Error('O Asaas não concluiu a operação. Confira os dados ou consulte o pedido.'),{status:502,uncertain:response.status>=500||!data});
+ if(!response.ok||!data){
+  const codes=Array.isArray(data?.errors)?data.errors.map(e=>e?.code).filter(v=>typeof v==='string'&&/^[A-Z0-9_]{2,40}$/.test(v)).slice(0,3):[];
+  console.error('Asaas API failure',{operation,method,status:response.status,codes,validJson:Boolean(data)});
+  throw Object.assign(new Error('O Asaas não concluiu a operação. Confira os dados ou consulte o pedido.'),{status:502,uncertain:response.status>=500||!data});
+ }
  return data;
 }
 export function paymentReturnUrl(orderId,lang='pt'){
