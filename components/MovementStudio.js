@@ -17,6 +17,7 @@ import {isAvailable,sortProducts} from '../lib/product-order.mjs';
 import {collectionCover} from '../lib/collection-covers.mjs';
 import {movementCopy} from '../lib/movement-copy.mjs';
 import CatalogImage from './CatalogImage';
+import EasterCountdownFeature from './EasterCountdownFeature';
 
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export default function MovementStudio({lang,catalog}){
@@ -44,6 +45,7 @@ export default function MovementStudio({lang,catalog}){
   {s.announcement&&<div className="announcement"><span>{s.announcement}</span><Link href={`/${lang}/clube`}>{t.club} ↗</Link></div>}
   <Header lang={lang} onWorks={()=>choose('all')}/>
   <main>
+   <EasterCountdownFeature lang={lang} productPublished={catalog.products.some(p=>p.slug==="jesus-crucificado-via-sacra")} />
    <section className="v-hero" id="inicio">
     <MovementWaves enabled={motion}/>
     <div className="v-hero-top"><span className="v-overline"><b/>{copy.eyebrow}</span><button className="v-motion" aria-pressed={!motion} onClick={()=>setMotion(!motion)}>{motion?'Ⅱ':'▷'} {motion?copy.pause:copy.play}</button></div>
