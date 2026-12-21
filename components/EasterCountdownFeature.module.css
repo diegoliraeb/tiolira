@@ -1,5 +1,5 @@
 .feature{position:relative;isolation:isolate;min-height:520px;overflow:hidden;background:#f6dfc9;color:#482515;display:flex;align-items:center}
-.image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+.image{position:absolute;top:0;right:0;width:60%;height:100%;object-fit:contain;object-position:center right}
 .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,241,221,.97) 0%,rgba(255,238,216,.88) 34%,rgba(255,238,216,.06) 68%)}
 .content{position:relative;z-index:1;width:min(100%,1400px);margin:auto;padding:72px clamp(24px,7vw,112px)}
 .eyebrow{text-transform:uppercase;letter-spacing:.24em;font-size:12px;font-weight:700;margin:0 0 20px}
@@ -12,4 +12,4 @@
 .timer span{display:block;margin-top:4px;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
 .action{display:inline-block;background:#482515;color:#fff;padding:13px 23px;border-radius:99px;text-decoration:none;font-weight:700}
 .action:hover,.action:focus-visible{background:#6a3419}
-@media(max-width:700px){.feature{min-height:610px;align-items:flex-start}.image{object-position:67% center}.shade{background:linear-gradient(180deg,rgba(255,241,221,.98) 0%,rgba(255,238,216,.92) 40%,rgba(255,238,216,.04) 78%)}.content{padding:42px 22px}.content h2{max-width:350px;font-size:clamp(46px,11vw,64px)}.note{max-width:300px}.release{max-width:300px}.timer{gap:7px}.timer div{min-width:65px;padding:10px 7px}.timer strong{font-size:22px}.timer span{font-size:9px}}
+@media(max-width:700px){.feature{min-height:610px;align-items:flex-start}.image{top:auto;bottom:0;width:100%;height:62%;object-fit:contain;object-position:center bottom}.shade{background:linear-gradient(180deg,rgba(255,241,221,.98) 0%,rgba(255,238,216,.92) 40%,rgba(255,238,216,.04) 78%)}.content{padding:42px 22px}.content h2{max-width:350px;font-size:clamp(46px,11vw,64px)}.note{max-width:300px}.release{max-width:300px}.timer{gap:7px}.timer div{min-width:65px;padding:10px 7px}.timer strong{font-size:22px}.timer span{font-size:9px}}
