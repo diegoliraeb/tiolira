@@ -40,3 +40,11 @@ test('homologation notice appears before acceptance for subscriber downloads in 
   assert.doesNotMatch(downloadConsentHtml({product,file,lang,nonce:'test'}),new RegExp(phrase));
  }
 });
+test('Via Sacra purchase warns about individual account, traceability and file distribution before acceptance',()=>{
+ const html=downloadConsentHtml({product:{...product,slug:'jesus-crucificado-via-sacra',name:'Jesus Crucificado · Via Sacra'},file,lang:'pt',nonce:'test'});
+ for(const phrase of ['conta gratuita no Clube Tio Lira','cópia única e rastreável','proibido copiar, compartilhar','assinatura comercial ativa','medidas legais cabíveis']){
+  assert.match(html,new RegExp(phrase));
+  assert.ok(html.indexOf(phrase)<html.indexOf('name="accepted"'));
+ }
+ assert.doesNotMatch(html,/criptografado para seu Email e CPF/);
+});
