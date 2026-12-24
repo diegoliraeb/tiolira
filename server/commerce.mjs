@@ -25,6 +25,7 @@ import {cartCoupons,couponCodeSchema,discountQuote} from './cart-coupons.mjs';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 import {getCatalog,readRecord,updateRecord} from './store.mjs';
+import {releasedCatalog,isViaSacra} from '../lib/via-sacra-release.mjs';
 import {asaas,asaasConfig,invoiceUrl,paymentReturnUrl,paymentsReady} from './asaas.mjs';
 
 const KEY='commerce.json';
@@ -34,10 +35,11 @@ const id=z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/);
 const state=old=>old||{orders:[],downloads:{},recentDownloads:[]};
 const paid=o=>o.status==='paid'&&currentOrderEnvironment(o);
 export const isPaidProduct=p=>p.access==='paid'||Number(p.priceCents)>0;
-export const canPurchaseProduct=(p,data,annual=false)=>Boolean((!p.subscriberPurchaseOnly||annual)&&p.published&&!p.exclusive&&p.access==='paid'&&hasProductFiles(p)&&p.priceCents>0&&data.collections.some(c=>c.id===p.collection&&c.published&&!c.free&&!c.comingSoon));
+export const canPurchaseProduct=(p,data,annual=false)=>{data=releasedCatalog(data);p=data.products.find(x=>x.id===p.id)||p;return Boolean((!p.subscriberPurchaseOnly||annual)&&p.published&&!p.exclusive&&p.access==='paid'&&hasProductFiles(p)&&p.priceCents>0&&data.collections.some(c=>c.id===p.collection&&c.published&&!c.free&&!c.comingSoon));};
 const premiumPackIds=new Set([PREMIUM_PACK_ID,PREMIUM_PACK_II_ID,PREMIUM_PACK_COMBO_ID]);
 const premiumPackName=id=>id===PREMIUM_PACK_ID?'Pack Caixas Premium · Click Sanctis I':id===PREMIUM_PACK_II_ID?'Pack Caixas Premium · Click Sanctis II':'Coleção completa de caixas · Click Sanctis I + II';
 export function assertCollectionsReleased(data,selections){
+ data=releasedCatalog(data);
  const preparing=new Set(data.collections.filter(c=>c.comingSoon).map(c=>c.id));
  if(selections.some(item=>item.kind==='collection'&&premiumPackIds.has(item.id)?premiumPackMembers(data.products,item.id).some(p=>preparing.has(p.collection)):preparing.has(item.kind==='collection'?item.id:data.products.find(p=>p.id===item.id)?.collection)))fail('Esta coleção está em preparação. As compras estarão disponíveis após o lançamento.',409);
 }
@@ -49,6 +51,7 @@ export function assertSubscriberPurchases(data,selections,annual=false){
  if(selections.some(s=>restricted.some(p=>s.kind==='collection'?p.collection===s.id&&p.published:p.id===s.id)))fail('Esta obra é paga e exclusiva para assinantes. Ative sua assinatura para comprar.',403);
 }
 export function quoteCart(data,input,owned=new Set(),annual=false){
+ data=releasedCatalog(data);
  const requested=cartSchema.parse(input),selections=requested.some(s=>s.kind==='collection'&&s.id===PREMIUM_PACK_COMBO_ID)?requested.filter(s=>s.kind!=='collection'||![PREMIUM_PACK_ID,PREMIUM_PACK_II_ID].includes(s.id)):requested,seen=new Set(),included=new Set(),items=[];
  const buyingBothPacks=selections.some(s=>s.kind==='collection'&&s.id===PREMIUM_PACK_ID)&&selections.some(s=>s.kind==='collection'&&s.id===PREMIUM_PACK_II_ID);
  const otherPackOwned=id=>premiumPackMembers(data.products,id).length===10&&premiumPackMembers(data.products,id).every(p=>owned.has(p.id));
@@ -80,7 +83,7 @@ export function quoteCart(data,input,owned=new Set(),annual=false){
    if(!p||!canPurchaseProduct(p,data,annual))fail('Uma peça do carrinho ainda não está disponível.');
    if(owned.has(p.id))fail('Você já possui uma das peças. Remova-a do carrinho.');
    if(selection.quantity!==1&&p.collection!==FAMILY_COLLECTION_ID)fail('Esta peça permite apenas uma unidade por compra.');
-   included.add(p.id);items.push({kind:'product',id:p.id,name:p.name,collection:p.collection,quantity:selection.quantity,unitPriceCents:p.priceCents,priceCents:p.priceCents*selection.quantity,products:[{id:p.id,name:p.name}]});
+   included.add(p.id);items.push({kind:'product',id:p.id,slug:p.slug,name:p.name,collection:p.collection,quantity:selection.quantity,unitPriceCents:p.priceCents,priceCents:p.priceCents*selection.quantity,products:[{id:p.id,slug:p.slug,name:p.name}]});
   }
  }
  items.sort((a,b)=>(a.kind+a.id).localeCompare(b.kind+b.id));
@@ -90,9 +93,9 @@ export function quoteCart(data,input,owned=new Set(),annual=false){
 }
 export function safeOrder(o,orders){return {provider:o.provider||'asaas',currency:o.currency||'BRL',id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,subtotalCents:o.subtotalCents??o.totalCents,discountCents:o.discountCents||0,coupon:o.coupon||null,couponDiscountCents:o.couponDiscountCents??(o.coupon?o.discountCents:0),promotion:o.promotion||null,natalPromotion:o.natalPromotion||null,subscriberDiscount:o.subscriberDiscount||null,items:o.items,productIds:o.productIds,billingType:o.billingType,paymentUrl:o.provider==='paypal'?paypalApprovalUrl(o.paymentUrl,o.environment):invoiceUrl(o.paymentUrl),paidAt:o.paidAt||null,dueDate:o.dueDate||null,licenses:paid(o)?(o.licenses||[]).filter(l=>!orders||natalProductAccess(o,l.productId,orders.filter(currentOrderEnvironment))).map(l=>({code:l.code,productId:l.productId,downloadUrl:`/api/club/licenses/download?code=${encodeURIComponent(l.code)}`})):[]};}
 export async function shop(member){
- const [{data:baseData},record]=await Promise.all([getCatalog(),readRecord(KEY)]),currency=internationalBuyer(member)?'USD':'BRL',data=marketCatalog(baseData,currency),orders=state(record?.data).orders,granted=await collectionAccess(member,baseData),owned=new Set([...ownedIds(orders,member.id),...granted.productIds]);
+ const [{data:baseData},record]=await Promise.all([getCatalog(),readRecord(KEY)]),currency=internationalBuyer(member)?'USD':'BRL',data=marketCatalog(releasedCatalog(baseData),currency),orders=state(record?.data).orders,granted=await collectionAccess(member,baseData),owned=new Set([...ownedIds(orders,member.id),...granted.productIds]);
  const annual=(await subscriptionDashboard(member)).active;
- const products=data.products.filter(p=>canPurchaseProduct(p,data,annual)||owned.has(p.id)&&p.published&&!p.exclusive&&['site','paid','subscribers'].includes(p.access)&&hasProductFiles(p)&&data.collections.some(c=>c.id===p.collection&&c.published)).map(p=>({id:p.id,name:p.name,translations:p.translations,image:p.image,collection:p.collection,priceCents:p.priceCents,subscriberPurchaseOnly:Boolean(p.subscriberPurchaseOnly),includedInSubscription:isSubscriptionProduct(p),subscriptionAccess:isSubscriptionProduct(p)&&annual&&!owned.has(p.id),owned:owned.has(p.id),printProfiles:publicPrintProfiles(p,canDownloadProduct(p,{owned:owned.has(p.id),annual})),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id),annual})?`/api/download?id=${encodeURIComponent(p.id)}`:null}));
+ const products=data.products.filter(p=>canPurchaseProduct(p,data,annual)||owned.has(p.id)&&p.published&&!p.exclusive&&['site','paid','subscribers'].includes(p.access)&&hasProductFiles(p)&&data.collections.some(c=>c.id===p.collection&&c.published)).map(p=>({id:p.id,slug:p.slug,name:p.name,translations:p.translations,image:p.image,collection:p.collection,priceCents:p.priceCents,subscriberPurchaseOnly:Boolean(p.subscriberPurchaseOnly),includedInSubscription:isSubscriptionProduct(p),subscriptionAccess:isSubscriptionProduct(p)&&annual&&!owned.has(p.id),owned:owned.has(p.id),printProfiles:publicPrintProfiles(p,canDownloadProduct(p,{owned:owned.has(p.id),annual})),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id),annual})?`/api/download?id=${encodeURIComponent(p.id)}`:null}));
  const collections=data.collections.filter(c=>c.published&&!c.free&&!c.comingSoon&&c.priceCents>0).flatMap(c=>{const members=data.products.filter(p=>p.collection===c.id&&p.published);return members.length&&members.every(p=>canPurchaseProduct(p,data,annual))?[{id:c.id,name:c.name,translations:c.translations,image:collectionCover(c),priceCents:c.priceCents,productIds:members.map(p=>p.id),owned:members.every(p=>owned.has(p.id))}]:[]});
  for(const packId of premiumPackIds){
   const premium=premiumPackMembers(data.products,packId),required=packId===PREMIUM_PACK_COMBO_ID?20:10;
@@ -113,7 +116,7 @@ export async function memberHasAccess(member,productId){return (await memberAcce
 export async function memberLicenses(member){const [purchased,granted]=await Promise.all([purchaseLicenses(member),collectionAccess(member)]);const paid=new Set(purchased.filter(l=>l.status==='active').map(l=>l.productId));return [...purchased,...granted.licenses.filter(l=>!paid.has(l.productId))];}
 export async function quoteCheckout(member,input){
  const [{data},coupons,owned,record,subscription]=await Promise.all([getCatalog(),cartCoupons(),memberAccessIds(member),readRecord(KEY),subscriptionDashboard(member)]);
- const currency=internationalBuyer(member)?'USD':'BRL';return {...discountQuote({...quoteCart(marketCatalog(data,currency),input.items,owned,subscription.active),currency},input.couponCode,marketCoupons(coupons.coupons,currency),Date.now(),memberNatalState(state(record?.data).orders,member.id,data),{campaign:record?.data?.brasileiraoCourtesy,orders:state(record?.data).orders,memberId:member.id},subscription.active),currency};
+ const currency=internationalBuyer(member)?'USD':'BRL';return {...discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),currency),input.items,owned,subscription.active),currency},input.couponCode,marketCoupons(coupons.coupons,currency),Date.now(),memberNatalState(state(record?.data).orders,member.id,data),{campaign:record?.data?.brasileiraoCourtesy,orders:state(record?.data).orders,memberId:member.id},subscription.active),currency};
 }
 async function claimNatalOffer(member,input){
  const parsed=z.object({items:cartSchema,requestId:z.string().uuid(),couponCode:couponCodeSchema.default(''),expectedTotalCents:z.literal(0),lang:z.enum(['pt','en','es','fr']).default('pt')}).parse(input);
@@ -129,11 +132,11 @@ async function claimNatalOffer(member,input){
    result=existing.id;return s;
   }
   if(!isCourtesyCode(parsed.couponCode))natalReservation(s.orders,member.id,data,parsed,'promotion',environment);
-  const quote=discountQuote({...quoteCart(marketCatalog(data,currency),parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),currency},parsed.couponCode,[],Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
+  const quote=discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),currency),parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),currency},parsed.couponCode,[],Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
   if(quote.totalCents!==0||(!quote.courtesy&&(!quote.natalPromotion||quote.natalPromotion.percent!==100)))fail('Sua oferta mudou. Atualize o carrinho para conferir o benefício disponível.',409);
   const issuedAt=new Date().toISOString(),orderId=randomUUID();result=orderId;
   const o={id:orderId,requestId:parsed.requestId,memberId:member.id,memberName:member.name,memberEmail:member.email,createdAt:issuedAt,paidAt:issuedAt,status:'paid',provider:'promotion',currency,environment,billingType:'PROMOTION',lang:parsed.lang,...quote};
-  o.licenses=o.items.flatMap(i=>i.products).map(p=>({code:`TL-COMPRA-${randomUUID().toUpperCase()}`,orderId,memberId:member.id,partnerName:member.name,productId:p.id,productName:p.name,issuedAt,terms:purchaseLicenseTerms,source:'purchase'}));
+  o.licenses=o.items.flatMap(i=>i.products).filter(p=>!isViaSacra(data.products.find(item=>item.id===p.id))).map(p=>({code:`TL-COMPRA-${randomUUID().toUpperCase()}`,orderId,memberId:member.id,partnerName:member.name,productId:p.id,productName:p.name,issuedAt,terms:purchaseLicenseTerms,source:'purchase'}));
   s.orders.push(o);return s;
  });
  return safeOrder(updated.orders.find(o=>o.id===result),updated.orders);
@@ -203,7 +206,7 @@ export async function applyPayment(orderId,payment,eventId){
    if(!o.paidAt)o.paidAt=o.updatedAt;
    if(firstApproval)o.purchaseEmail={status:'pending',createdAt:o.paidAt};
    // Licenses and entitlements commit atomically with the verified payment.
-   if(!o.licenses)o.licenses=o.items.flatMap(i=>i.products).map(p=>({code:`TL-COMPRA-${randomUUID().toUpperCase()}`,orderId:o.id,memberId:o.memberId,partnerName:o.memberName,productId:p.id,productName:p.name,issuedAt:o.paidAt,terms:purchaseLicenseTerms,source:'purchase'}));
+   if(!o.licenses)o.licenses=o.items.flatMap(i=>i.products).filter(p=>!isViaSacra(p)).map(p=>({code:`TL-COMPRA-${randomUUID().toUpperCase()}`,orderId:o.id,memberId:o.memberId,partnerName:o.memberName,productId:p.id,productName:p.name,issuedAt:o.paidAt,terms:purchaseLicenseTerms,source:'purchase'}));
   }
   if(eventId)o.events=[...(o.events||[]),eventId];return s;
  });

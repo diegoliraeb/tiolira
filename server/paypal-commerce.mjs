@@ -8,6 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {readRecord,updateRecord,getCatalog} from './store.mjs';
 import {assertSubscriberPurchases,assertCollectionsReleased,quoteCart,ownedIds,safeOrder,purchaseLicenseTerms} from './commerce.mjs';
+import {releasedCatalog,isViaSacra} from '../lib/via-sacra-release.mjs';
 import {cartCoupons,couponCodeSchema,discountQuote} from './cart-coupons.mjs';
 import {paypal,paypalConfig,paypalReady,paypalReturnUrl,verifyPaypalWebhook} from './paypal.mjs';
 import {marketCatalog,paypalApprovalUrl} from '../lib/international-pricing.mjs';
@@ -27,7 +28,7 @@ export async function checkoutPaypal(member,input){
   const existing=s.orders.find(o=>o.memberId===member.id&&o.provider==='paypal'&&o.environment===config.environment&&o.requestId===parsed.requestId);
   if(existing){assertSubscriberPurchases(data,existing.productIds.map(id=>({kind:'product',id})),annual);chosen=existing.id;return s;}
   const reserved=natalReservation(s.orders,member.id,data,parsed,'paypal',config.environment);if(reserved){chosen=reserved.id;return s;}
-  const quote=discountQuote({...quoteCart(marketCatalog(data,'USD'),parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),currency:'USD'},parsed.couponCode,marketCoupons(coupons.coupons,'USD'),Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
+  const quote=discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),'USD'),parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),currency:'USD'},parsed.couponCode,marketCoupons(coupons.coupons,'USD'),Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
   if(quote.totalCents===0)fail('Confirme o resgate gratuito no carrinho.',409);
   if(quote.totalCents!==parsed.expectedTotalCents)fail('O preço mudou. Atualize o carrinho e confira o total em dólar.');
   if(quote.overlap.length&&!parsed.acceptOverlap)fail('Você já possui parte da coleção. Confirme o preço integral, sem abatimento.');
@@ -64,7 +65,7 @@ export async function applyPaypalOrder(id,remote,eventId){
   const link=remote.links?.find(l=>['approve','payer-action'].includes(l.rel));if(link)o.paymentUrl=paypalApprovalUrl(link.href,o.environment);
   if(next==='paid'){
    if(!o.paidAt){o.paidAt=o.updatedAt;o.purchaseEmail={status:'pending',createdAt:o.paidAt};}
-   if(!o.licenses)o.licenses=o.items.flatMap(i=>i.products).map(p=>({code:`TL-COMPRA-${randomUUID().toUpperCase()}`,orderId:o.id,memberId:o.memberId,partnerName:o.memberName,productId:p.id,productName:p.name,issuedAt:o.paidAt,terms:purchaseLicenseTerms,source:'purchase'}));
+   if(!o.licenses)o.licenses=o.items.flatMap(i=>i.products).filter(p=>!isViaSacra(p)).map(p=>({code:`TL-COMPRA-${randomUUID().toUpperCase()}`,orderId:o.id,memberId:o.memberId,partnerName:o.memberName,productId:p.id,productName:p.name,issuedAt:o.paidAt,terms:purchaseLicenseTerms,source:'purchase'}));
   }
   if(eventId)o.events=[...(o.events||[]),eventId];return old;
  });

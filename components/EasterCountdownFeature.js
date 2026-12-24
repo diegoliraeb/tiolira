@@ -7,10 +7,10 @@ import styles from './EasterCountdownFeature.module.css';
 const RELEASE_AT = Date.parse('2026-12-25T00:01:00-03:00');
 const IMAGE = '/api/media?path=images%2F0044c12d-821b-4839-8945-b9440ed554f0.png';
 const copy = {
-  pt: {eyebrow:'Páscoa · Via Sacra', title:'Jesus Crucificado', note:'Uma nova obra está chegando.', release:'Lançamento em 25 de dezembro, à 00h01 (horário de Maceió).', preparing:'Lançamento em preparação', action:'Conheça a obra', units:['dias','horas','minutos','segundos']},
-  en: {eyebrow:'Easter · Stations of the Cross', title:'Crucified Jesus', note:'A new artwork is coming.', release:'December 25 at 12:01 a.m. (Maceió time).', preparing:'Release in preparation', action:'Explore the artwork', units:['days','hours','minutes','seconds']},
-  es: {eyebrow:'Pascua · Vía Crucis', title:'Jesús Crucificado', note:'Una nueva obra está por llegar.', release:'25 de diciembre a las 00:01 (hora de Maceió).', preparing:'Lanzamiento en preparación', action:'Conoce la obra', units:['días','horas','minutos','segundos']},
-  fr: {eyebrow:'Pâques · Chemin de croix', title:'Jésus crucifié', note:'Une nouvelle œuvre arrive.', release:'Le 25 décembre à 00 h 01 (heure de Maceió).', preparing:'Lancement en préparation', action:"Découvrir l’œuvre", units:['jours','heures','minutes','secondes']}
+  pt: {eyebrow:'Páscoa · Via Sacra', title:'Jesus Crucificado', note:'Uma nova obra está chegando.', available:'A obra já está disponível.', release:'Lançamento em 25 de dezembro, à 00h01 (horário de Maceió).', preparing:'Lançamento em preparação', action:'Conheça a obra', units:['dias','horas','minutos','segundos']},
+  en: {eyebrow:'Easter · Stations of the Cross', title:'Crucified Jesus', note:'A new artwork is coming.', available:'The artwork is now available.', release:'December 25 at 12:01 a.m. (Maceió time).', preparing:'Release in preparation', action:'Explore the artwork', units:['days','hours','minutes','seconds']},
+  es: {eyebrow:'Pascua · Vía Crucis', title:'Jesús Crucificado', note:'Una nueva obra está por llegar.', available:'La obra ya está disponible.', release:'25 de diciembre a las 00:01 (hora de Maceió).', preparing:'Lanzamiento en preparación', action:'Conoce la obra', units:['días','horas','minutos','segundos']},
+  fr: {eyebrow:'Pâques · Chemin de croix', title:'Jésus crucifié', note:'Une nouvelle œuvre arrive.', available:'L’œuvre est disponible.', release:'Le 25 décembre à 00 h 01 (heure de Maceió).', preparing:'Lancement en préparation', action:"Découvrir l’œuvre", units:['jours','heures','minutes','secondes']}
 };
 
 function remaining(now) {
@@ -35,7 +35,7 @@ export default function EasterCountdownFeature({lang='pt', productPublished=fals
     <div className={styles.content}>
       <p className={styles.eyebrow}>{t.eyebrow}</p>
       <h2 id="easter-feature-title">{t.title}</h2>
-      <p className={styles.note}>{t.note}</p>
+      <p className={styles.note}>{waiting?t.note:(t.available||t.note)}</p>
       {waiting ? <>
         <p className={styles.release}>{t.release}</p>
         <div className={styles.timer} role="timer" aria-label={t.release}>

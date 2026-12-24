@@ -1,4 +1,5 @@
 import {commercialPolicy} from '../lib/maker-license.mjs';
+import {releasedCatalog} from '../lib/via-sacra-release.mjs';
 import {MAX_PRINT_PROFILES,hasProductFiles,publicPrintProfiles} from '../lib/print-profiles.mjs';
 import {productPrintEstimate} from '../lib/print-estimates.mjs';
 import {instagramUrl,partnerInstagram} from '../lib/instagram.mjs';
@@ -35,6 +36,7 @@ export const clubRegistrationSchema=z.object({
 export const settingsSchema=z.object({heroTitle:text(180),heroDescription:text(1200),announcement:text(200),clubDescription:text(1800),about:text(3000),instagram:httpsUrl,contactEmail:z.email(),storesOpen:z.boolean().default(true),translations});
 export const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 export function publicCatalog(data,now=new Date(),clickCounts={}){
+ data=releasedCatalog(data,now.getTime());
  const collections=data.collections.filter(c=>c.published),collectionIds=new Set(collections.map(c=>c.id));
  const products=sortProducts(data.products.filter(p=>p.published&&collectionIds.has(p.collection)).map(({filePath,fileProfile,printProfiles,...p})=>({...normalizeProductGallery(p),commercialPolicy:commercialPolicy(p,collections),collectionComingSoon:p.access==='paid'&&collections.some(c=>c.id===p.collection&&c.comingSoon),printEstimate:productPrintEstimate({...p,filePath}),hasFile:hasProductFiles({filePath,printProfiles}),printProfiles:publicPrintProfiles({...p,filePath,fileProfile,printProfiles}),clickCount:clickCounts[p.id]||0})));
  const validIds=new Set(products.filter(p=>p.commercialPolicy!=='noncommercial').map(p=>p.id));
