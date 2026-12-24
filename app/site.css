@@ -90,3 +90,5 @@ body{font-family:Arial,Helvetica,sans-serif}h1,h2{font-family:Arial,Helvetica,sa
 .via-sacra-protection{border:2px solid #a95532;background:#fff5e9;color:#422819;padding:20px 24px}
 .via-sacra-protection>strong{display:block;font-size:1.08rem}
 .via-sacra-protection p{margin:10px 0 0}
+
+.via-sacra-purchase-actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 14px}.via-sacra-purchase-actions .button{margin:0;justify-content:center;text-align:center}.via-sacra-purchase-actions .field-help{width:100%;margin:0}.via-sacra-purchase-actions [aria-disabled="true"]{opacity:.7;cursor:default}@media(max-width:680px){.via-sacra-purchase-actions{display:grid}.via-sacra-purchase-actions .button{width:100%}}
