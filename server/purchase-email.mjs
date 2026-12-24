@@ -2,6 +2,7 @@ import {purchaseEmailLanguage,internationalPurchaseEmail} from './purchase-email
 import {frenchPurchaseEmail} from './purchase-email-fr.mjs';
 import {readRecord,updateRecord} from './store.mjs';
 import {currentOrderEnvironment} from './payment-environment.mjs';
+import {isViaSacra,viaSacraCopy} from '../lib/via-sacra-release.mjs';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function purchaseEmailConfig(){
  const {RESEND_API_KEY,EMAIL_FROM,SITE_URL}=process.env;
@@ -11,6 +12,15 @@ export function purchaseEmailConfig(){
 export function purchaseApprovedEmail(order,origin){
  const site=new URL(origin);if(site.protocol!=='https:'||site.username||site.password)throw Error('Invalid email origin');
  const lang=purchaseEmailLanguage(order);
+ if(order.items.some(item=>isViaSacra(item))){
+  const copy=viaSacraCopy[lang]||viaSacraCopy.pt;
+  const link=`${site.origin}/${lang}/clube?pedido=${encodeURIComponent(order.id)}#compras`;
+  const names=order.items.map(item=>item.name).join(', ');
+  const title={pt:'Pagamento aprovado!',en:'Payment confirmed!',es:'¡Pago confirmado!',fr:'Paiement confirmé !'}[lang]||'Pagamento aprovado!';
+  const body=`${title} ${names}. ${copy.personal} ${copy.license}`;
+  const html=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f8f6f0;color:#292b25;font-family:Arial,sans-serif"><main style="max-width:600px;margin:24px auto;padding:28px;background:#fffdf8;border:1px solid #deded3;border-radius:16px"><img src="${escape(site.origin)}/assets/tl-monogram-3d-icon.png" width="52" height="52" alt="Tio Lira"><h1 style="color:#404934">${escape(title)}</h1><p>${escape(names)}</p><p>${escape(copy.license)}</p><a href="${escape(link)}" style="display:inline-block;padding:16px 22px;background:#404934;color:#fff;border-radius:8px;text-decoration:none">${escape({pt:'Acessar meus arquivos',en:'Open my files',es:'Abrir mis archivos',fr:'Accéder à mes fichiers'}[lang]||'Acessar meus arquivos')} →</a><p><a href="${escape(link)}">${escape(link)}</a></p></main></body></html>`;
+  return {subject:`${title} — Tio Lira`,html,text:`${body}\n\n${link}`};
+ }
  if(lang==='fr')return frenchPurchaseEmail(order,site.origin);
  if(lang==='en'||lang==='es')return internationalPurchaseEmail(order,site.origin,lang);
  const link=`${site.origin}/pt/clube?pedido=${encodeURIComponent(order.id)}#compras`,url=escape(link),root=escape(site.origin),names=order.items.map(i=>i.name);

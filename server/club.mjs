@@ -16,6 +16,7 @@ import {z} from 'zod';
 import {getCatalog,readRecord,updateRecord} from './store.mjs';
 import {passwordHash} from './auth.mjs';
 import {isAvailable} from '../lib/product-order.mjs';
+import {releasedCatalog} from '../lib/via-sacra-release.mjs';
 
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -24,6 +25,7 @@ export function publicClubMember(member){
  return {id,name,email,city,state,country,createdAt};
 }
 export function clubProducts(data,owned=new Set(),annual=false,legacy=new Set(),purchased=new Set()){
+ data=releasedCatalog(data);
  const collections=new Map(data.collections.map(c=>[c.id,c]));
  const retired=p=>{const c=collections.get(p.collection);return Boolean(c&&!c.published&&c.buyersOnlyDownloads&&p.access==='paid'&&purchased.has(p.id));};
  return data.products.filter(p=>((p.published&&collections.get(p.collection)?.published)||retired(p))&&['site','maker','paid','subscribers'].includes(p.access)&&isAvailable(p)&&(!isPaidProduct(p)||owned.has(p.id)||retired(p)||!collections.get(p.collection)?.comingSoon)).map(({filePath,fileProfile,printProfiles,...p})=>({
@@ -54,7 +56,8 @@ export async function ensureCollectionLicenses(member,data){
  const next=update(current);if(JSON.stringify(next)===JSON.stringify(current))return current;return updateRecord(key,update);
 }
 export async function clubDashboard(member,data){
- if(member.profilePending){member=await syncPartnerProfile(member);data=(await getCatalog()).data;}
+ data=releasedCatalog(data);
+ if(member.profilePending){member=await syncPartnerProfile(member);data=releasedCatalog((await getCatalog()).data);}
  const [owned,purchased,granted,rewards]=await Promise.all([memberAccessIds(member),memberOwnedIds(member),collectionAccess(member,data),readRecord(PRINT_REWARDS_KEY)]);
  const rewardCollections=new Set(rewards?.data?.config?.enabled?rewards.data.config.collectionIds:[]);
  const [licenses,coupons,purchases,subscription]=await Promise.all([ensureCollectionLicenses(member,data),readRecord('partner-coupons.json'),memberLicenses(member),subscriptionDashboard(member)]);

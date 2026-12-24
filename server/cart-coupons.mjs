@@ -1,4 +1,5 @@
 import {applySubscriberDiscount} from '../lib/subscriber-discount.mjs';
+import {isViaSacra} from '../lib/via-sacra-release.mjs';
 import {isCourtesyCode,courtesyQuote} from './brasileirao-courtesy.mjs';
 import {applyFamilyDiscount,allocateDiscount,familyEligible} from '../lib/family-discount.mjs';
 import {applyNatalPromotion,natalEligible,promotionEntries} from '../lib/natal-promotion.mjs';
@@ -29,9 +30,9 @@ function baseDiscountQuote(quote,code,coupons,now=Date.now(),natalContext,courte
  const fail=message=>{throw Object.assign(new Error(message),{status:400});};
  if(!coupon||!coupon.active)fail('Cupom inválido ou inativo.');
  if(coupon.expiresAt&&Date.parse(coupon.expiresAt)<=now)fail('Este cupom expirou.');
- const eligible=item=>(!quote.promotion?.percent||!familyEligible(item))&&(!promotionEntries(quote.natalPromotion).some(p=>natalEligible(item,p.collectionId)));
+ const eligible=item=>!(item.kind==='product'&&isViaSacra(item))&&(!quote.promotion?.percent||!familyEligible(item))&&(!promotionEntries(quote.natalPromotion).some(p=>natalEligible(item,p.collectionId)));
  const couponSubtotalCents=quote.items.filter(eligible).reduce((n,item)=>n+item.priceCents,0);
- if(!couponSubtotalCents)fail(quote.natalPromotion?'A oferta Black Friday não acumula com cupons nas mesmas peças. Remova o cupom para continuar.':'O desconto progressivo não acumula com cupons nas mesmas peças. Remova o cupom para continuar.');
+ if(!couponSubtotalCents)fail(quote.items.some(item=>item.kind==='product'&&isViaSacra(item))?'Jesus Crucificado já tem preço especial para assinantes e não aceita cupom adicional. Remova o cupom para continuar.':quote.natalPromotion?'A oferta Black Friday não acumula com cupons nas mesmas peças. Remova o cupom para continuar.':'O desconto progressivo não acumula com cupons nas mesmas peças. Remova o cupom para continuar.');
  if(couponSubtotalCents<coupon.minimumCents)fail(`Este cupom exige uma compra mínima de ${(coupon.minimumCents/100).toLocaleString('pt-BR',{style:'currency',currency:quote.currency||'BRL'})}.`);
  const discountCents=coupon.type==='percent'?Math.round(couponSubtotalCents*coupon.value/100):coupon.value;
  if(discountCents<=0||discountCents>=couponSubtotalCents)fail('Este cupom não se aplica ao valor do carrinho. O total deve ser maior que zero.');

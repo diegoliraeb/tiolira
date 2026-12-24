@@ -6,8 +6,10 @@ import {pipeline} from 'node:stream/promises';
 import {prepareTracedCopy} from './three-mf-copy.mjs';
 import {isPaidProduct,memberHasAccess,purchaseAccess,recordDownload} from './commerce.mjs';
 import {resolveProductFile} from '../lib/print-profiles.mjs';
+import {releasedCatalog} from '../lib/via-sacra-release.mjs';
 const fail=(message,status)=>{throw Object.assign(new Error(message),{status});};
 export async function authorizeProductDownload({member,data,productId,profileId},{hasAccess=memberHasAccess,hasPurchased=purchaseAccess,subscription=subscriptionDashboard}={}){
+ data=releasedCatalog(data);
  const product=data.products.find(p=>p.id===productId);
  const collection=product&&data.collections.find(c=>c.id===product.collection);
  const retired=Boolean(collection&&!collection.published&&collection.buyersOnlyDownloads&&product.access==='paid');
