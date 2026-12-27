@@ -45,6 +45,7 @@ export default function MovementStudio({lang,catalog}){
   {s.announcement&&<div className="announcement"><span>{s.announcement}</span><Link href={`/${lang}/clube`}>{t.club} ↗</Link></div>}
   <Header lang={lang} onWorks={()=>choose('all')}/>
   <main>
+   {catalog.ebook&&<aside className="sanctis-ebook-banner" aria-label="Ebook Click Sanctis"><img src={catalog.ebook.cover} alt="Capa do ebook Click Sanctis" width="104" height="148"/><div><span>EBOOK · CLICK SANCTIS</span><h2>{catalog.ebook.title}</h2><p>{catalog.ebook.subtitle}</p></div><a href={catalog.ebook.url} target="_blank" rel="noopener noreferrer">Ler o ebook <b aria-hidden="true">↗</b></a></aside>}
    <EasterCountdownFeature lang={lang} productPublished={catalog.products.some(p=>p.slug==="jesus-crucificado-via-sacra")} />
    <section className="v-hero" id="inicio">
     <MovementWaves enabled={motion}/>
