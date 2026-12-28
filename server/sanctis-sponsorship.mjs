@@ -54,7 +54,6 @@ export async function setSponsorshipStage(input){
  const parsed=z.object({id:z.string().min(1).max(100),stage:z.enum(['open','creating','created','testing','released']),imageUrl:z.string().max(1000).default(''),releaseUrl:z.string().max(1000).default('')}).parse(input);
  const current=await candidates(state((await readRecord(KEY))?.data)),candidate=current.find(row=>row.id===parsed.id);
  if(!candidate)fail('Santo não encontrado.',404);
- if(parsed.stage!=='open'&&!candidate.fundedAt)fail('A meta precisa ser alcançada antes de iniciar a criação.',409);
  const imageUrl=parsed.imageUrl.trim(),releaseUrl=parsed.releaseUrl.trim();
  if(imageUrl){const url=new URL(imageUrl,'https://www.tiolira.com.br');if(!imageUrl.startsWith('/')||imageUrl.startsWith('//')||url.origin!=='https://www.tiolira.com.br'||url.pathname!=='/api/media'||!/^images\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/.test(url.searchParams.get('path')||''))fail('Use uma imagem enviada pelo painel.');}
  if(['created','testing','released'].includes(parsed.stage)&&!imageUrl)fail('Envie a imagem da peça criada antes de avançar.');
@@ -93,7 +92,7 @@ export async function startSponsorship(input){
   const candidate=sponsorshipCandidates(poll,data,environment).find(row=>row.id===parsed.candidateId);
   if(!candidate)fail('Santo não encontrado.',404);
   if(findExistingSponsorshipWork(candidate.name,works))fail('Essa obra já existe na coleção. Não é necessário apoiá-la novamente.',409);
-  if(candidate.fundedAt||candidate.stage!=='open')fail('Essa meta já foi alcançada. Escolha outro santo.',409);
+  if(candidate.fundedAt||candidate.stage==='released')fail('Essa obra já foi liberada ou atingiu a meta. Escolha outro santo.',409);
   chosenId=id;data.contributions.push({id,requestId:parsed.requestId,candidateId:parsed.candidateId,amountCents:parsed.amountCents,name:parsed.name,email:parsed.email,environment,status:'creating',createdAt:new Date().toISOString()});return data;
  });
  if(chosenId!==id)return publicPayment(state((await readRecord(KEY))?.data).contributions.find(row=>row.id===chosenId));
