@@ -35,7 +35,10 @@ export async function applyAnnualPayment(id,p){return updateRecord(KEY,d=>{
  const root=d?.purchases.find(r=>r.id===id&&current(r)&&r.annual);
  const direct=root?.directReceipt?.paymentId===p.id?root.directReceipt:null;
  const cash=!!direct&&(p.billingType==='RECEIVED_IN_CASH'||p.status==='RECEIVED_IN_CASH');
- if(!root||!root.subscriptionId||!/^pay_[\w-]+$/.test(p.id||'')||p.subscription!==root.subscriptionId||p.customer!==root.customerId||(p.billingType!==root.billingType&&!cash)||!/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')||p.dueDate<root.firstDueDate)fail('Cobrança não corresponde à assinatura anual.');
+ // The Asaas invoice can be settled by debit card even when the annual subscription was created for PIX.
+ // Keep the immutable purchase reference mandatory for this alternate payment method.
+ const debit=!!root&&p.billingType==='DEBIT_CARD'&&p.externalReference===ref(root);
+ if(!root||!root.subscriptionId||!/^pay_[\w-]+$/.test(p.id||'')||p.subscription!==root.subscriptionId||p.customer!==root.customerId||(p.billingType!==root.billingType&&!cash&&!debit)||!/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')||p.dueDate<root.firstDueDate)fail('Cobrança não corresponde à assinatura anual.');
  const revoked=(!!direct?.confirmedAt&&!cash&&!['RECEIVED','CONFIRMED'].includes(p.status))||['REFUNDED','REFUND_REQUESTED','REFUND_IN_PROGRESS','CHARGEBACK_REQUESTED','CHARGEBACK_DISPUTE','AWAITING_CHARGEBACK_REVERSAL'].includes(p.status)||(p.refunds||[]).some(x=>x.status!=='CANCELLED');
  let row=d.purchases.find(x=>current(x)&&x.paymentId===p.id);
  if(row&&row.id!==root.id&&row.subscriptionRootId!==root.id)fail('Cobrança já vinculada a outro registro.');
