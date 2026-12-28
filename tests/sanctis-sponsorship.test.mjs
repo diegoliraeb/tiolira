@@ -82,6 +82,29 @@ test('funded saints stay visible through creation, testing and release with imag
  }finally{if(previous===undefined)delete process.env.LOCAL_DATA_DIR;else process.env.LOCAL_DATA_DIR=previous;await rm(directory,{recursive:true,force:true})}
 });
 
+test('an unfunded saint can advance manually without changing confirmed support or queue position',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'tiolira-sponsor-preview-'));
+ const previous=process.env.LOCAL_DATA_DIR;process.env.LOCAL_DATA_DIR=directory;
+ try{
+  const candidate=(await sponsorshipBoard()).candidates[0],id=candidate.id;
+  const imageUrl='/api/media?path=images%2Fpreview.webp';
+  await setSponsorshipStage({id,stage:'open',imageUrl});
+  const preview=(await sponsorshipBoard()).candidates.find(row=>row.id===id);
+  assert.equal(preview.imageUrl,imageUrl);
+  assert.equal(preview.stage,'open');
+  assert.equal(preview.fundedAt,null);
+  assert.equal(preview.raisedCents,0);
+  await setSponsorshipStage({id,stage:'creating',imageUrl});
+  await setSponsorshipStage({id,stage:'created',imageUrl});
+  await setSponsorshipStage({id,stage:'testing',imageUrl});
+  const testing=(await sponsorshipBoard()).candidates.find(row=>row.id===id);
+  assert.equal(testing.stage,'testing');
+  assert.equal(testing.fundedAt,null);
+  assert.equal(testing.raisedCents,0);
+  assert.equal(testing.queuePosition,null);
+ }finally{if(previous===undefined)delete process.env.LOCAL_DATA_DIR;else process.env.LOCAL_DATA_DIR=previous;await rm(directory,{recursive:true,force:true})}
+});
+
 test('excludes the chosen Part III saints and adds 57 distinct candidates',()=>{
  assert.equal(additionalSaints.length,57);
  assert.equal(new Set(additionalSaints.map(normalizeSponsorshipName)).size,57);
