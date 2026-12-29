@@ -26,6 +26,7 @@ import {readJsonBody,requestBodyLimit} from './request-security.mjs';
 import {registerCourseInterest,courseInterestReport,updateCourseInterest,runCourseWelcomeEmails} from './course-preinscriptions.mjs';
 import {adminCollectionAccess,saveCollectionAccess,saveProductAccess} from './collection-access.mjs';
 import {runProductUpdateEmails} from './product-update-email.mjs';
+import {appendCatalogNotifications,partnerNotifications,markPartnerNotificationsRead} from './partner-notifications.mjs';
 import {runPurchaseEmailResends} from './purchase-email-resends.mjs';
 import {handleDownloadConsent} from './download-consent.mjs';
 import {lookupTrace} from './download-traces.mjs';
@@ -139,6 +140,7 @@ export default async function handler(req,res){
   if(method==='GET'&&route==='locations'){const options=await geographyOptions(url.searchParams.get('country'),url.searchParams.get('state'));res.setHeader('Cache-Control','public, max-age=86400');return json(res,200,options);}
   if(method==='GET'&&route==='catalog'){const {data}=await getCatalog();res.setHeader('Cache-Control','public, max-age=0, s-maxage=30, stale-while-revalidate=60');return json(res,200,publicCatalog(data,new Date(),await readClickCounts()));}
   if(method==='GET'&&route==='club/me'){const member=await requireClub(req,{allowPasswordChange:true});if(member.temporaryPassword)return json(res,200,{passwordChangeRequired:true});const {data}=await getCatalog();return json(res,200,await clubDashboard(member,data));}
+  if(method==='GET'&&route==='club/notifications')return json(res,200,await partnerNotifications(await requireClub(req)));
   if(method==='GET'&&route==='club/instagram-promotion'){const member=await requireClub(req);await safelyAttributeBanner(req,member);return json(res,200,await trackPromotionAction(member,'visit',()=>instagramPromotion.status(member)));}
   if(method==='GET'&&route==='admin/instagram-club'){await requireAdmin(req);return json(res,200,await instagramClub.admin());}
   if(method==='GET'&&route==='admin/instagram-promotion'){await requireAdmin(req);return json(res,200,await instagramPromotion.admin());}
@@ -168,6 +170,7 @@ export default async function handler(req,res){
   if(!['POST','PUT','DELETE'].includes(method))fail('Rota não encontrada.',404);
   assertOrigin(req);
   const input=await body(req,route);
+  if(method==='POST'&&route==='club/notifications/read'){const member=await requireClub(req);await rateLimit(req,'partner-notifications-read',30,60_000,member.id);return json(res,200,await markPartnerNotificationsRead(member,input.ids));}
   if(method==='POST'&&route==='course-preinscriptions'){await rateLimit(req,'course-preinscriptions',5,3600_000);return json(res,201,await registerCourseInterest(input));}
   if(method==='PUT'&&route==='admin/course-preinscriptions'){await requireAdmin(req);return json(res,200,await updateCourseInterest(input));}
   if(method==='POST'&&route==='admin/download-traces/inspect'){await requireAdmin(req);await rateLimit(req,'download-trace-inspect',30,60_000);return json(res,200,await lookupTrace(input));}
@@ -342,6 +345,7 @@ export default async function handler(req,res){
   if(route==='admin/settings'&&method==='PUT'){const parsed=settingsSchema.parse(input.settings);const current=await getCatalog();if(current.etag!==input.revision)throw new Conflict();current.data.settings=parsed;current.data.updatedAt=new Date().toISOString();const revision=await writeRecord('catalog.json',current.data,current.etag);return json(res,200,{ok:true,revision});}
   const kind=route.replace('admin/','');if(!schemas[kind]||!['PUT','DELETE'].includes(method))fail('Rota não encontrada.',404);
   const current=await getCatalog();if(current.etag!==input.revision)throw new Conflict();
+  const previousCatalog=kind==='products'||kind==='collections'?{products:current.data.products.slice(),collections:current.data.collections.slice()}:null;
   if(method==='DELETE'){
    if(kind==='collections'&&current.data.products.some(p=>p.collection===input.id))fail('Mova as obras antes de excluir esta coleção.');
    current.data[kind]=current.data[kind].filter(item=>item.id!==input.id);
@@ -350,6 +354,6 @@ export default async function handler(req,res){
    if(parsed.collection==='presepio'&&parsed.access==='members')fail('O presépio é gratuito e não pode exigir assinatura.');
    if(current.data.products.some(p=>p.id!==parsed.id&&p.slug===parsed.slug))fail('Já existe uma obra com este endereço.');
   }const index=current.data[kind].findIndex(item=>item.id===parsed.id);if(index<0)current.data[kind].push(parsed);else current.data[kind][index]=parsed;}
-  current.data.updatedAt=new Date().toISOString();const revision=await writeRecord('catalog.json',current.data,current.etag);return json(res,200,{ok:true,revision});
+  current.data.updatedAt=new Date().toISOString();if(previousCatalog)appendCatalogNotifications(previousCatalog,current.data,current.data.updatedAt);const revision=await writeRecord('catalog.json',current.data,current.etag);return json(res,200,{ok:true,revision});
  }catch(error){const status=error.status|| (error.name==='ZodError'||error instanceof SyntaxError?400:500);if(error.retryAfter)res.setHeader('Retry-After',String(error.retryAfter));if(status===500)console.error('API failure',error.name,error.code||'internal');return json(res,status,{...(typeof error.uncertain==='boolean'?{uncertain:error.uncertain}:{}),...(['INVALID_LOGO','PARTNER_EXISTS','BILLING_DOCUMENT_INVALID'].includes(error.code)?{code:error.code}:{}),error:status===500?'Não foi possível concluir. Tente novamente.':error.issues?.map(i=>i.message).join(' ')||error.message});}
 }
