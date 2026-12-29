@@ -12,7 +12,7 @@ export function CompactCollections({groups,items,onSelect,lang='pt'}){const c=cl
 export default function PartnerLibrary({lang='pt',mode='home',items,groups,licenses=[],orders=[],collection='all',onCollection,onSelect,onOrders,onCalculate}){
  const c=clubInterfaceCopy(lang),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[limit,setLimit]=useState(12);
  const purchasedIds=new Set(licenses.filter(l=>l.source==='purchase'&&l.status==='active').map(l=>l.productId));
- const availableOnly=mode!=='collections',results=filterLibrary(items,groups,{query,filter,collection,purchasedIds,availableOnly}).sort((a,b)=>mode==='home'?(Number(purchasedIds.has(b.id))*2+Number(isSubscriptionProduct(b)))-(Number(purchasedIds.has(a.id))*2+Number(isSubscriptionProduct(a))):0);
+ const availableOnly=mode==='files'||mode==='home'&&!query.trim(),results=filterLibrary(items,groups,{query,filter,collection,purchasedIds,availableOnly}).sort((a,b)=>mode==='home'?(Number(purchasedIds.has(b.id))*2+Number(isSubscriptionProduct(b)))-(Number(purchasedIds.has(a.id))*2+Number(isSubscriptionProduct(a))):0);
  const current=groups.find(g=>g.id===collection),groupList=mode==='home'?groups.filter(g=>items.some(p=>p.collection===g.id&&hasLibraryDownload(p))):groups;
  const listCollections=mode==='collections'&&collection==='all'&&!query&&filter==='all';
  const recent=orders.filter(o=>o.status==='paid').slice().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
