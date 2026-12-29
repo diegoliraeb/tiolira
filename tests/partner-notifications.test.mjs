@@ -29,5 +29,6 @@ test('hidden collections and works in preparation stay out of alerts',()=>{
  assert.deepEqual(catalogNotificationChanges(catalog(product),catalog({...ready,access:'soon'})),[]);
  assert.deepEqual(catalogNotificationChanges(catalog(product),catalog({...ready,inHomologation:true})),[]);
  assert.deepEqual(catalogNotificationChanges(catalog(product),catalog(ready,{id:'sanctis',published:true,comingSoon:true})),[]);
- assert.equal(firstReleases.length,3);
+ assert.equal(firstReleases.length,4);
+ assert.equal(firstReleases.at(-1).name,'São João Paulo II · Click Sanctis III');
 });
