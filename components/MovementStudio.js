@@ -16,6 +16,7 @@ import {dictionaries,localized} from '../lib/i18n';
 import {isAvailable,sortProducts} from '../lib/product-order.mjs';
 import {collectionCover} from '../lib/collection-covers.mjs';
 import {movementCopy} from '../lib/movement-copy.mjs';
+import {localizedEbook} from '../lib/localized-ebook.mjs';
 import CatalogImage from './CatalogImage';
 import EasterCountdownFeature from './EasterCountdownFeature';
 
@@ -39,13 +40,18 @@ export default function MovementStudio({lang,catalog}){
  function tilt(e){if(!motion||e.pointerType==='touch')return;const el=e.currentTarget,b=el.getBoundingClientRect(),x=(e.clientX-b.left)/b.width-.5,y=(e.clientY-b.top)/b.height-.5;el.style.setProperty('--ry',`${x*9}deg`);el.style.setProperty('--rx',`${-y*7}deg`);el.style.setProperty('--ix',`${x*10}px`);el.style.setProperty('--iy',`${y*8}px`);}
  function resetTilt(e){['--ry','--rx','--ix','--iy'].forEach(p=>e.currentTarget.style.removeProperty(p));}
  const tiltProps={onPointerMove:tilt,onPointerLeave:resetTilt};
+ const ebook=localizedEbook(catalog.ebook,lang);
  const price=value=>new Intl.NumberFormat(lang==='pt'?'pt-BR':lang==='es'?'es':lang==='fr'?'fr-FR':'en',{style:'currency',currency:'BRL'}).format(value/100);
  return <div id="tl-vivo" className="movement-site" data-motion={motion?'on':'off'}>
   <a className="skip" href="#obras">{t.works}</a>
   {s.announcement&&<div className="announcement"><span>{s.announcement}</span><Link href={`/${lang}/clube`}>{t.club} ↗</Link></div>}
   <Header lang={lang} onWorks={()=>choose('all')}/>
   <main>
-   {catalog.ebook&&<aside className="sanctis-ebook-banner" aria-label="Ebook Click Sanctis"><img src={catalog.ebook.cover} alt="Capa do ebook Click Sanctis" width="104" height="148"/><div><span>EBOOK · CLICK SANCTIS</span><h2>{catalog.ebook.title}</h2><p>{catalog.ebook.subtitle}</p></div><a href={catalog.ebook.url} target="_blank" rel="noopener noreferrer">Ler o ebook <b aria-hidden="true">↗</b></a></aside>}
+   {ebook&&<aside className="sanctis-ebook-banner" aria-label={ebook.label+' Click Sanctis'}>
+    <img src={ebook.cover} alt={ebook.alt} width="104" height="148"/>
+    <div><span>{ebook.label} · CLICK SANCTIS</span><h2>{ebook.title}</h2><p>{ebook.subtitle}</p></div>
+    <a href={ebook.url} target="_blank" rel="noopener noreferrer">{ebook.cta} <b aria-hidden="true">↗</b></a>
+   </aside>}
    <EasterCountdownFeature lang={lang} productPublished={catalog.products.some(p=>p.slug==="jesus-crucificado-via-sacra")} />
    <section className="v-hero" id="inicio">
     <MovementWaves enabled={motion}/>
