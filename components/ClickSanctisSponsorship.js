@@ -3,7 +3,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {findExistingSponsorshipWork,sponsorshipWorkKey} from '../lib/sanctis-sponsorship.mjs';
 
 const money=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const stageLabel={open:'Meta atingida · aguardando criação',creating:'Em criação',created:'Criado',testing:'Em testes',released:'Liberado'};
+const stageLabel={open:'Meta atingida · aguardando criação',creating:'Em criação',created:'Criado',testing:'Em testes',released:'Liberado · apoios encerrados'};
 export default function ClickSanctisSponsorship(){
  const [data,setData]=useState(null),[query,setQuery]=useState(''),[suggestion,setSuggestion]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [selected,setSelected]=useState(null),[amount,setAmount]=useState('10'),[name,setName]=useState(''),[email,setEmail]=useState(''),[document,setDocument]=useState(''),[accepted,setAccepted]=useState(false),[payment,setPayment]=useState(null),[paymentBusy,setPaymentBusy]=useState(false),[paymentError,setPaymentError]=useState(''),[requestId,setRequestId]=useState(null);
