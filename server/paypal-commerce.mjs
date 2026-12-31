@@ -1,3 +1,4 @@
+import {downloadIds} from '../lib/mini-jesus.mjs';
 import {subscriptionDashboard} from './maker-subscriptions.mjs';
 import {makerPaypalPurchaseEvent} from './maker-purchases.mjs';
 import {makerPaypalEvent} from './maker-paypal.mjs';
@@ -28,7 +29,7 @@ export async function checkoutPaypal(member,input){
   const existing=s.orders.find(o=>o.memberId===member.id&&o.provider==='paypal'&&o.environment===config.environment&&o.requestId===parsed.requestId);
   if(existing){assertSubscriberPurchases(data,existing.productIds.map(id=>({kind:'product',id})),annual);chosen=existing.id;return s;}
   const reserved=natalReservation(s.orders,member.id,data,parsed,'paypal',config.environment);if(reserved){chosen=reserved.id;return s;}
-  const quote=discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),'USD'),parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),currency:'USD'},parsed.couponCode,marketCoupons(coupons.coupons,'USD'),Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
+  const quote=discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),'USD'),parsed.items,downloadIds(data,ownedIds(s.orders,member.id),granted.productIds),annual),currency:'USD'},parsed.couponCode,marketCoupons(coupons.coupons,'USD'),Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
   if(quote.totalCents===0)fail('Confirme o resgate gratuito no carrinho.',409);
   if(quote.totalCents!==parsed.expectedTotalCents)fail('O preço mudou. Atualize o carrinho e confira o total em dólar.');
   if(quote.overlap.length&&!parsed.acceptOverlap)fail('Você já possui parte da coleção. Confirme o preço integral, sem abatimento.');

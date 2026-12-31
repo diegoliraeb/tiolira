@@ -1,3 +1,4 @@
+import {downloadIds,miniGiftId} from '../lib/mini-jesus.mjs';
 import {membershipSummary} from '../lib/club-library.mjs';
 import {canDownloadProduct} from '../lib/subscriber-access.mjs';
 import {commercialPolicy,commercialEntitlement} from '../lib/maker-license.mjs';
@@ -7,7 +8,7 @@ import {complimentaryAccess as collectionAccess} from './print-rewards-access.mj
 import {hasProductFiles,publicPrintProfiles} from '../lib/print-profiles.mjs';
 import {productPrintEstimate} from '../lib/print-estimates.mjs';
 import {internationalBuyer,marketCatalog} from '../lib/international-pricing.mjs';
-import {memberAccessIds,memberOwnedIds,isPaidProduct,memberLicenses,canPurchaseProduct} from './commerce.mjs';
+import {memberOwnedIds,isPaidProduct,memberLicenses,canPurchaseProduct} from './commerce.mjs';
 import {passwordResetEmail} from './club-email.mjs';
 import {partnerProfile,syncPartnerProfile} from './partner-profile.mjs';
 import {partnerForRecovery,ensurePartnerListing} from './partners.mjs';
@@ -26,12 +27,13 @@ export function publicClubMember(member){
 }
 export function clubProducts(data,owned=new Set(),annual=false,legacy=new Set(),purchased=new Set()){
  data=releasedCatalog(data);
+ const gift=miniGiftId(data,purchased);
  const collections=new Map(data.collections.map(c=>[c.id,c]));
  const retired=p=>{const c=collections.get(p.collection);return Boolean(c&&!c.published&&c.buyersOnlyDownloads&&p.access==='paid'&&purchased.has(p.id));};
  return data.products.filter(p=>((p.published&&collections.get(p.collection)?.published)||retired(p))&&['site','maker','paid','subscribers'].includes(p.access)&&isAvailable(p)&&(!isPaidProduct(p)||owned.has(p.id)||retired(p)||!collections.get(p.collection)?.comingSoon)).map(({filePath,fileProfile,printProfiles,...p})=>({
-  ...p,retiredBuyerDownload:retired(p),printEstimate:productPrintEstimate({...p,filePath}),canPurchase:!owned.has(p.id)&&canPurchaseProduct({...p,filePath,printProfiles},data,annual),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id)||retired(p),annual:retired(p)?false:annual})&&hasProductFiles({filePath,printProfiles})?`/api/download?id=${encodeURIComponent(p.id)}`:p.access==='subscribers'?'':p.access==='maker'?p.url:!isPaidProduct(p)?p.url:'',
+  ...p,...(p.id===gift?{viaSacraGift:true,priceCents:0,priceUsdCents:0}:{}),retiredBuyerDownload:retired(p),printEstimate:productPrintEstimate({...p,filePath}),canPurchase:!owned.has(p.id)&&canPurchaseProduct({...p,filePath,printProfiles},data,annual),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id)||retired(p),annual:retired(p)?false:annual})&&hasProductFiles({filePath,printProfiles})?`/api/download?id=${encodeURIComponent(p.id)}`:p.access==='subscribers'?(p.inHomologation?null:''):p.access==='maker'?p.url:!isPaidProduct(p)?p.url:'',
   printProfiles:publicPrintProfiles({...p,filePath,fileProfile,printProfiles},p.access==='maker'?annual:canDownloadProduct(p,{owned:owned.has(p.id)||retired(p),annual:retired(p)?false:annual})),
-  commercialPolicy:commercialPolicy(p,data.collections),licenseSource:commercialEntitlement(p,{owned:owned.has(p.id),legacy:legacy.has(p.id),annual,collections:data.collections}),canLicense:Boolean(commercialEntitlement(p,{owned:owned.has(p.id),legacy:legacy.has(p.id),annual,collections:data.collections}))
+  commercialPolicy:commercialPolicy(p,data.collections),licenseSource:commercialEntitlement(p,{owned:owned.has(p.id)&&p.id!==gift,legacy:legacy.has(p.id),annual,collections:data.collections}),canLicense:Boolean(commercialEntitlement(p,{owned:owned.has(p.id)&&p.id!==gift,legacy:legacy.has(p.id),annual,collections:data.collections}))
  }));
 }
 export const licenseTerms='Autorizada a impressão e venda das peças físicas desta obra pelo parceiro identificado. Esta licença é pessoal e intransferível. Não autoriza revender, compartilhar ou redistribuir os arquivos digitais.';
@@ -58,7 +60,8 @@ export async function ensureCollectionLicenses(member,data){
 export async function clubDashboard(member,data){
  data=releasedCatalog(data);
  if(member.profilePending){member=await syncPartnerProfile(member);data=releasedCatalog((await getCatalog()).data);}
- const [owned,purchased,granted,rewards]=await Promise.all([memberAccessIds(member),memberOwnedIds(member),collectionAccess(member,data),readRecord(PRINT_REWARDS_KEY)]);
+ const [purchased,granted,rewards]=await Promise.all([memberOwnedIds(member),collectionAccess(member,data),readRecord(PRINT_REWARDS_KEY)]);
+ const owned=downloadIds(data,purchased,granted.productIds);
  const rewardCollections=new Set(rewards?.data?.config?.enabled?rewards.data.config.collectionIds:[]);
  const [licenses,coupons,purchases,subscription]=await Promise.all([ensureCollectionLicenses(member,data),readRecord('partner-coupons.json'),memberLicenses(member),subscriptionDashboard(member)]);
  const legacy=new Set([...(licenses.licenses||[]).map(l=>l.productId),...(licenses.collectionLicenses||[]).flatMap(l=>l.productIds||[])]);

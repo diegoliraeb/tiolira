@@ -1,3 +1,4 @@
+import {downloadIds,isMiniJesus,VIA_SACRA_PRODUCT_ID} from '../lib/mini-jesus.mjs';
 import {productPerformance} from './product-performance.mjs';
 import {isSubscriptionProduct,canDownloadProduct} from '../lib/subscriber-access.mjs';
 import {subscriptionDashboard} from './maker-subscriptions.mjs';
@@ -35,7 +36,7 @@ const id=z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/);
 const state=old=>old||{orders:[],downloads:{},recentDownloads:[]};
 const paid=o=>o.status==='paid'&&currentOrderEnvironment(o);
 export const isPaidProduct=p=>p.access==='paid'||Number(p.priceCents)>0;
-export const canPurchaseProduct=(p,data,annual=false)=>{data=releasedCatalog(data);p=data.products.find(x=>x.id===p.id)||p;return Boolean((!p.subscriberPurchaseOnly||annual)&&p.published&&!p.exclusive&&p.access==='paid'&&hasProductFiles(p)&&p.priceCents>0&&data.collections.some(c=>c.id===p.collection&&c.published&&!c.free&&!c.comingSoon));};
+export const canPurchaseProduct=(p,data,annual=false)=>{data=releasedCatalog(data);p=data.products.find(x=>x.id===p.id)||p;return Boolean((!p.subscriberPurchaseOnly||annual)&&p.published&&!p.exclusive&&p.access==='paid'&&hasProductFiles(p)&&p.priceCents>0&&data.collections.some(c=>c.id===p.collection&&c.published&&(!c.free||isMiniJesus(p))&&!c.comingSoon));};
 const premiumPackIds=new Set([PREMIUM_PACK_ID,PREMIUM_PACK_II_ID,PREMIUM_PACK_COMBO_ID]);
 const premiumPackName=id=>id===PREMIUM_PACK_ID?'Pack Caixas Premium · Click Sanctis I':id===PREMIUM_PACK_II_ID?'Pack Caixas Premium · Click Sanctis II':'Coleção completa de caixas · Click Sanctis I + II';
 export function assertCollectionsReleased(data,selections){
@@ -86,6 +87,8 @@ export function quoteCart(data,input,owned=new Set(),annual=false){
    included.add(p.id);items.push({kind:'product',id:p.id,slug:p.slug,name:p.name,collection:p.collection,quantity:selection.quantity,unitPriceCents:p.priceCents,priceCents:p.priceCents*selection.quantity,products:[{id:p.id,slug:p.slug,name:p.name}]});
   }
  }
+ if(included.has(VIA_SACRA_PRODUCT_ID)&&data.products.some(p=>isMiniJesus(p)&&included.has(p.id)))
+  fail('O Mini Jesus Crucificado já vem de presente com a Via Sacra. Retire o Mini do carrinho para continuar.',409);
  items.sort((a,b)=>(a.kind+a.id).localeCompare(b.kind+b.id));
  const totalCents=items.reduce((n,i)=>n+i.priceCents,0);
  if(!Number.isSafeInteger(totalCents)||totalCents<=0||totalCents>10_000_000)fail('Valor de compra inválido.');
@@ -93,7 +96,7 @@ export function quoteCart(data,input,owned=new Set(),annual=false){
 }
 export function safeOrder(o,orders){return {provider:o.provider||'asaas',currency:o.currency||'BRL',id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,subtotalCents:o.subtotalCents??o.totalCents,discountCents:o.discountCents||0,coupon:o.coupon||null,couponDiscountCents:o.couponDiscountCents??(o.coupon?o.discountCents:0),promotion:o.promotion||null,natalPromotion:o.natalPromotion||null,subscriberDiscount:o.subscriberDiscount||null,items:o.items,productIds:o.productIds,billingType:o.billingType,paymentUrl:o.provider==='paypal'?paypalApprovalUrl(o.paymentUrl,o.environment):invoiceUrl(o.paymentUrl),paidAt:o.paidAt||null,dueDate:o.dueDate||null,licenses:paid(o)?(o.licenses||[]).filter(l=>!orders||natalProductAccess(o,l.productId,orders.filter(currentOrderEnvironment))).map(l=>({code:l.code,productId:l.productId,downloadUrl:`/api/club/licenses/download?code=${encodeURIComponent(l.code)}`})):[]};}
 export async function shop(member){
- const [{data:baseData},record]=await Promise.all([getCatalog(),readRecord(KEY)]),currency=internationalBuyer(member)?'USD':'BRL',data=marketCatalog(releasedCatalog(baseData),currency),orders=state(record?.data).orders,granted=await collectionAccess(member,baseData),owned=new Set([...ownedIds(orders,member.id),...granted.productIds]);
+ const [{data:baseData},record]=await Promise.all([getCatalog(),readRecord(KEY)]),currency=internationalBuyer(member)?'USD':'BRL',data=marketCatalog(releasedCatalog(baseData),currency),orders=state(record?.data).orders,granted=await collectionAccess(member,baseData),owned=downloadIds(data,ownedIds(orders,member.id),granted.productIds);
  const annual=(await subscriptionDashboard(member)).active;
  const products=data.products.filter(p=>canPurchaseProduct(p,data,annual)||owned.has(p.id)&&p.published&&!p.exclusive&&['site','paid','subscribers'].includes(p.access)&&hasProductFiles(p)&&data.collections.some(c=>c.id===p.collection&&c.published)).map(p=>({id:p.id,slug:p.slug,name:p.name,translations:p.translations,image:p.image,collection:p.collection,priceCents:p.priceCents,subscriberPurchaseOnly:Boolean(p.subscriberPurchaseOnly),includedInSubscription:isSubscriptionProduct(p),subscriptionAccess:isSubscriptionProduct(p)&&annual&&!owned.has(p.id),owned:owned.has(p.id),printProfiles:publicPrintProfiles(p,canDownloadProduct(p,{owned:owned.has(p.id),annual})),downloadUrl:canDownloadProduct(p,{owned:owned.has(p.id),annual})?`/api/download?id=${encodeURIComponent(p.id)}`:null}));
  const collections=data.collections.filter(c=>c.published&&!c.free&&!c.comingSoon&&c.priceCents>0).flatMap(c=>{const members=data.products.filter(p=>p.collection===c.id&&p.published);return members.length&&members.every(p=>canPurchaseProduct(p,data,annual))?[{id:c.id,name:c.name,translations:c.translations,image:collectionCover(c),priceCents:c.priceCents,productIds:members.map(p=>p.id),owned:members.every(p=>owned.has(p.id))}]:[]});
@@ -111,8 +114,12 @@ export async function shop(member){
 }
 export async function memberOwnedIds(member){return ownedIds(state((await readRecord(KEY))?.data).orders,member.id);}
 export async function purchaseAccess(member,productId){return (await memberOwnedIds(member)).has(productId);}
-export async function memberAccessIds(member){const [owned,granted]=await Promise.all([memberOwnedIds(member),collectionAccess(member)]);return new Set([...owned,...granted.productIds]);}
-export async function memberHasAccess(member,productId){return (await memberAccessIds(member)).has(productId);}
+export async function memberAccessIds(member,catalog){
+ const data=catalog||(await getCatalog()).data;
+ const [purchased,granted]=await Promise.all([memberOwnedIds(member),collectionAccess(member,data)]);
+ return downloadIds(data,purchased,granted.productIds);
+}
+export async function memberHasAccess(member,productId,data){return (await memberAccessIds(member,data)).has(productId);}
 export async function memberLicenses(member){const [purchased,granted]=await Promise.all([purchaseLicenses(member),collectionAccess(member)]);const paid=new Set(purchased.filter(l=>l.status==='active').map(l=>l.productId));return [...purchased,...granted.licenses.filter(l=>!paid.has(l.productId))];}
 export async function quoteCheckout(member,input){
  const [{data},coupons,owned,record,subscription]=await Promise.all([getCatalog(),cartCoupons(),memberAccessIds(member),readRecord(KEY),subscriptionDashboard(member)]);
@@ -132,7 +139,7 @@ async function claimNatalOffer(member,input){
    result=existing.id;return s;
   }
   if(!isCourtesyCode(parsed.couponCode))natalReservation(s.orders,member.id,data,parsed,'promotion',environment);
-  const quote=discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),currency),parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),currency},parsed.couponCode,[],Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
+  const quote=discountQuote({...quoteCart(marketCatalog(releasedCatalog(data),currency),parsed.items,downloadIds(data,ownedIds(s.orders,member.id),granted.productIds),annual),currency},parsed.couponCode,[],Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
   if(quote.totalCents!==0||(!quote.courtesy&&(!quote.natalPromotion||quote.natalPromotion.percent!==100)))fail('Sua oferta mudou. Atualize o carrinho para conferir o benefício disponível.',409);
   const issuedAt=new Date().toISOString(),orderId=randomUUID();result=orderId;
   const o={id:orderId,requestId:parsed.requestId,memberId:member.id,memberName:member.name,memberEmail:member.email,createdAt:issuedAt,paidAt:issuedAt,status:'paid',provider:'promotion',currency,environment,billingType:'PROMOTION',lang:parsed.lang,...quote};
@@ -156,7 +163,7 @@ export async function checkout(member,input){
   const s=state(old),existing=s.orders.find(o=>o.memberId===member.id&&o.provider!=='paypal'&&o.environment===environment&&o.requestId===parsed.requestId);
   if(existing){assertSubscriberPurchases(data,existing.productIds.map(id=>({kind:'product',id})),annual);chosenId=existing.id;return s;}
   const reserved=natalReservation(s.orders,member.id,data,parsed,'asaas',environment);if(reserved){chosenId=reserved.id;return s;}
-  const quote=discountQuote(quoteCart(data,parsed.items,new Set([...ownedIds(s.orders,member.id),...granted.productIds]),annual),parsed.couponCode,coupons.coupons,Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
+  const quote=discountQuote(quoteCart(data,parsed.items,downloadIds(data,ownedIds(s.orders,member.id),granted.productIds),annual),parsed.couponCode,coupons.coupons,Date.now(),memberNatalState(s.orders,member.id,data),{campaign:s.brasileiraoCourtesy,orders:s.orders,memberId:member.id},annual);
   if(quote.totalCents===0)fail('Confirme o resgate gratuito no carrinho.',409);
   if((parsed.couponCode||quote.promotion||quote.natalPromotion||parsed.expectedTotalCents!==undefined)&&parsed.expectedTotalCents!==quote.totalCents)fail('O desconto mudou. Confira o total atualizado antes de pagar.',409);
   if(quote.overlap.length&&!parsed.acceptOverlap)fail('Você já possui parte da coleção. Confirme a compra pelo valor integral, sem abatimento.',409);
