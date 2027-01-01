@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {gzipSync,inflateRawSync} from 'node:zlib';
 import {keychainLayout,keychains} from '../lib/keychain-layout.mjs';
 import {KEYCHAIN_LIBRARY} from '../server/keychain-3mf.mjs';
+import {Writable} from 'node:stream';
+import {inspectLocal3mf} from '../lib/three-mf-trace.mjs';
+import {lookupTrace} from '../server/download-traces.mjs';
 import handler from '../server/handler.mjs';
 import {makeSession} from '../server/auth.mjs';
 import {writeRecord} from '../server/store.mjs';
@@ -28,9 +31,12 @@ test('Keychain previews are private and require both the pilot member and the cu
  async function call(member,preview=false,body){
   const cookie=member?'tiolira_club='+await makeSession(member.version,{memberId:member.id}):'';
   const headers={};
-  const res={setHeader(k,v){headers[k]=v;},end(bytes){this.data=Buffer.isBuffer(bytes)?bytes:JSON.parse(bytes);}};
+  const chunks=[];
+  const res=new Writable({write(chunk,enc,done){chunks.push(chunk);done();}});
+  res.setHeader=(k,v)=>{headers[k]=v;};
   const suffix=typeof preview==='string'?preview:preview?'/previa':'';
   await handler({url:'/api/club/chaveiros'+suffix+'?enabled=true&memberId=p',method:body?'POST':'GET',body,headers:{cookie,host:'localhost',origin:'http://localhost'}},res);
+  res.data=headers['Content-Type']?.includes('json')?JSON.parse(Buffer.concat(chunks)):Buffer.concat(chunks);
   res.headers=headers;
   assert.equal(headers['Cache-Control'],'private, no-store');
   return res;
@@ -63,12 +69,34 @@ test('Keychain previews are private and require both the pilot member and the cu
  const file=await call(pilot,'/3mf',valid);
  assert.equal(file.headers['Content-Type'],'model/3mf');
  assert.match(file.headers['Content-Disposition'],/aparecida-A\.3mf/);
- const entries={},bytes=file.data;
+ const blank=await call(pilot,'/3mf',{saint:'aparecida',blank:true,memberId:'q',name:'Ignored'});
+ assert.match(blank.headers['Content-Disposition'],/aparecida-sem-nome.3mf/);
+ const duplicate=await call(pilot,'/3mf',valid);
+ const ids=new Set();
+ for(const download of [file,blank,duplicate]){
+  const trace=await inspectLocal3mf(new Blob([download.data]));
+  assert.equal(trace.id,download.headers['X-TioLira-Download-Code']);
+  ids.add(trace.id);
+  const record=await lookupTrace({trace});
+  assert.equal(record.deliveryStatus,'streamed');
+  assert.equal(record.member.id,pilot.id);
+  assert.equal(record.product.id,'keychain-aparecida');
+  assert.equal(record.profile.id,download===blank?'blank':'named');
+ }
+ assert.equal(ids.size,3);
+ function unzip(bytes){
+ const entries={};
  for(let pos=0;bytes.readUInt32LE(pos)===0x04034b50;){
   const start=pos+30+bytes.readUInt16LE(pos+26),end=start+bytes.readUInt32LE(pos+18);
   entries[bytes.toString('utf8',pos+30,start)]=inflateRawSync(bytes.subarray(start,end)).toString();
   pos=end;
  }
+ return entries;
+ }
+ const unmarkedName=unzip(blank.data);
+ assert.doesNotMatch(JSON.stringify(unmarkedName),/Ignored|Nome - |@example.invalid/);
+ assert.equal(unmarkedName['3D/3dmodel.model'].match(/<component /g).length,4);
+ const entries=unzip(file.data);
  const settings=JSON.parse(entries['Metadata/project_settings.config']);
  assert.equal(settings.ironing_type,'top');
  assert.deepEqual(settings.filament_colour,keychains[0].colors);

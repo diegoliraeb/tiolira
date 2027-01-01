@@ -1,3 +1,5 @@
+import {pipeline} from 'node:stream/promises';
+import {prepareTracedCopy} from './three-mf-copy.mjs';
 import {gunzipSync} from 'node:zlib';
 import {readRecord} from './store.mjs';
 import {keychains,keychainLayout,normalizeName} from '../lib/keychain-layout.mjs';
@@ -29,19 +31,20 @@ function raisedName(layout,font){
  return {v,t};
 }
 
-export function makeKeychain(library,id,input){
+export function makeKeychain(library,id,input,blank=false){
  const model=keychains.find(item=>item.id===id);
  const invalid=()=>{throw Object.assign(Error('Confira o santo e o nome do chaveiro.'),{status:400});};
- if(!model||typeof input!=='string'||input.length>80)invalid();
- const name=normalizeName(input);
- if(!/^[\p{L}\p{N} .’'-]+$/u.test(name))invalid();
- const layout=keychainLayout(model,name,library.glyphs);
- if(layout.error)invalid();
- const title=model.label+' - '+name;
- const filename='Click-Sanctis-'+id+'-'+name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'')+'.3mf';
+ if(!model||typeof blank!=='boolean'||(!blank&&(typeof input!=='string'||input.length>80)))invalid();
+ const name=blank?'':normalizeName(input);
+ if(!blank&&!/^[\p{L}\p{N} .’'-]+$/u.test(name))invalid();
+ const layout=blank?null:keychainLayout(model,name,library.glyphs);
+ if(layout?.error)invalid();
+ const title=blank?model.label:model.label+' - '+name;
+ const filename='Click-Sanctis-'+id+'-'+(blank?'sem-nome':name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'')+'.3mf';
  // A distinct name part shares the configured ink spool. Only server-owned
  // shapes are accepted, never uploaded XML, vertices or printer settings.
- const parts=[...library[id].parts,raisedName(layout,library.glyphs)];
+ const parts=[...library[id].parts];
+ if(layout)parts.push(raisedName(layout,library.glyphs));
  const objects=[],components=[],config=[];
  let faces=0;
  for(const [index,part] of parts.entries()){
@@ -73,4 +76,26 @@ export function makeKeychain(library,id,input){
   ['3D/3dmodel.model',content],['Metadata/model_settings.config',metadata],['Metadata/project_settings.config',JSON.stringify(profile)]
  ]);
  return {bytes,filename};
+}
+
+// Use the same signed, privately registered copy that the admin inspector
+// reads for catalog downloads. No personal account fields in the 3MF.
+export async function serveKeychain(member,{saint,name,blank=false},res){
+ const {library}=await loadKeychains();
+ const {bytes,filename}=makeKeychain(library,saint,name,blank);
+ const model=keychains.find(item=>item.id===saint);
+ const product={id:'keychain-'+saint,name:'Chaveiro · '+model.label,collection:'click-sanctis'};
+ const file={id:blank?'blank':'named',name:blank?'Base sem nome':'Base personalizada',filePath:'keychains/print-v1/'+saint+'.3mf'};
+ const copy=await prepareTracedCopy({stream:new Blob([bytes]).stream(),member,product,file});
+ try{
+  res.setHeader('Content-Type','model/3mf');
+  res.setHeader('Content-Disposition','attachment; filename="'+filename+'"');
+  res.setHeader('X-TioLira-Download-Code',copy.id);
+  await pipeline(copy.stream,res);
+  await copy.finish('streamed');
+ }catch(error){
+  await copy.finish('interrupted').catch(()=>{});
+  if(res.headersSent||res.destroyed){if(!res.destroyed)res.destroy(error);return;}
+  throw error;
+ }finally{await copy.cleanup();}
 }

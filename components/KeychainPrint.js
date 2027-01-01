@@ -10,6 +10,12 @@ const copy={
  es:['Elige el santo','Nombre en la base','Descargar llavero 3MF','Generando 3MF…','Escribe un nombre.','Acorta el nombre para que sea legible.','Usa letras latinas, números y puntuación sencilla.','Abre el proyecto en Bambu Studio, revisa los colores del AMS y lamina. Aro metálico no incluido.','Alisado superior','Espera un minuto e inténtalo de nuevo.','No se pudo generar el archivo. Revisa tu acceso e inténtalo de nuevo.'],
  fr:['Choisissez un saint','Prénom sur le socle','Télécharger le porte-clés 3MF','Génération du 3MF…','Entrez un prénom.','Raccourcissez le prénom pour garder les lettres lisibles.','Utilisez des lettres latines, des chiffres et une ponctuation simple.','Ouvrez le projet dans Bambu Studio, vérifiez les couleurs de l’AMS et découpez. Anneau métallique non inclus.','Lissage supérieur','Attendez une minute puis réessayez.','Échec de la génération. Vérifiez votre accès puis réessayez.']
 };
+const options={
+ pt:['Sem nome','Cada arquivo contém um código de identificação vinculado à sua conta.'],
+ en:['No name','Each file contains an identification code linked to your account.'],
+ es:['Sin nombre','Cada archivo contiene un código de identificación vinculado a tu cuenta.'],
+ fr:['Sans prénom','Chaque fichier contient un code d’identification lié à votre compte.']
+};
 const lengthHints={
  pt:'Até 10 caracteres, contando espaços.',
  en:'Up to 10 characters, including spaces.',
@@ -20,6 +26,8 @@ const imageUrl=render=>'data:image/webp;base64,'+render;
 
 export default function KeychainPrint({lang,labels,messages,name,setName}){
  const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
+ const [blank,setBlank]=useState(false);
+ const [withoutName,traceNotice]=options[lang]||options.pt;
  const [index,select]=useState(0);
  const [data,setData]=useState(null);
  const [attempt,retry]=useState(0);
@@ -37,7 +45,7 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
  if(!data)return <p role="alert">{messages.error} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{messages.retry}</button></p>;
  const {glyphs,renders}=data;
  const model=keychains[index];
- const layout=keychainLayout(model,name,glyphs);
+ const layout=blank?{}:keychainLayout(model,name,glyphs);
  const hint=(lengthHints[lang]||lengthHints.pt).replace('10',String(MAX_NAME_LENGTH));
  const count=normalizeName(name).length;
  async function save(event){
@@ -45,7 +53,7 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
   if(busy||layout.error)return;
   setBusy(true);setNotice('');
   try{
-   const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({saint:model.id,name})});
+   const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({saint:model.id,blank,name:blank?undefined:name})});
    if(res.status===429){setNotice(limit);return;}
    if(!res.ok||!res.headers.get('content-type')?.includes('model/3mf'))throw Error();
    const link=document.createElement('a');
@@ -61,10 +69,13 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
    <label htmlFor="saint">{choose}</label>
    <SaintPicker labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
     onSelect={i=>{select(i);setNotice('')}}/>
-   <label htmlFor="saint-name">{label}</label>
-   <input id="saint-name" disabled={busy} autoComplete="off" maxLength={80} aria-describedby="print-length" value={name} aria-invalid={!!layout.error}
+   <div className={styles.nameLine}>
+    <label htmlFor="saint-name">{label}</label>
+    <label><input type="checkbox" checked={blank} disabled={busy} onChange={e=>{setBlank(e.target.checked);setNotice('')}}/>{withoutName}</label>
+   </div>
+   <input id="saint-name" disabled={busy||blank} autoComplete="off" maxLength={80} aria-describedby="print-length" value={blank?'':name} aria-invalid={!!layout.error}
     onChange={e=>{setName(e.target.value);setNotice('')}}/>
-   <small id="print-length" className={styles.counter} aria-live="polite">
+   <small id="print-length" hidden={blank} className={styles.counter} aria-live="polite">
     <span>{hint}</span><b>{count}/{MAX_NAME_LENGTH}</b>
    </small>
    {(layout.error||notice)&&<p role="alert">{{empty,long,glyph,limit:long}[layout.error]||notice}</p>}
@@ -73,10 +84,11 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
     <small>Bambu Lab A1 · Ø 0,4 mm · PLA<br/>PEI · 0,20 mm · {finish}</small>
    </div>
    <button type="submit" disabled={busy||!!layout.error} className={styles.primary}>{busy?wait:download}</button>
+   <small>{traceNotice}</small>
    <small>{help}</small>
   </form>
   <div className={styles.render}>
-   <svg viewBox="-22.5 -42 45 84" role="img" aria-label={(labels[model.id]||model.label)+' · '+name}>
+   <svg viewBox="-22.5 -42 45 84" role="img" aria-label={(labels[model.id]||model.label)+' · '+(blank?withoutName:name)}>
     <image x="-22.5" y="-42" width="45" height="84" href={imageUrl(renders[model.id])}/>
     <g transform="scale(1 -1)" fill={model.colors[model.ink]}>
      {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="evenodd" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
