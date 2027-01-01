@@ -53,6 +53,7 @@ import {readClickCounts,recordProductClick} from './product-clicks.mjs';
 import { randomUUID } from 'node:crypto';
 import { put } from '@vercel/blob';
 import { configured, getCatalog, readRecord, writeRecord, updateRecord, Conflict } from './store.mjs';
+import {hasKeychainAccess,keychainImage} from './keychains.mjs';
 import {buildPlaquinha3mf} from '../lib/plaquinha-3mf.mjs';
 import { assertOrigin, requireAdmin, requireClub, passwordHash, verifyPassword, makeSession, sessionCookie, clubSessionCookie, safeEqual, rateLimit, setupReady, verifySetupToken } from './auth.mjs';
 import { productSchema,collectionSchema,planSchema,storeSchema,applicationSchema,clubRegistrationSchema,settingsSchema,publicCatalog } from './schema.mjs';
@@ -140,6 +141,16 @@ export default async function handler(req,res){
   if(method==='GET'&&route==='admin/asaas-status'){await requireAdmin(req);await rateLimit(req,'asaas-status',6,60_000);return json(res,200,await checkAsaasConnection(new URL('/api/webhooks/asaas',url.origin).href));}
   if(method==='GET'&&route==='locations'){const options=await geographyOptions(url.searchParams.get('country'),url.searchParams.get('state'));res.setHeader('Cache-Control','public, max-age=86400');return json(res,200,options);}
   if(method==='GET'&&route==='catalog'){const {data}=await getCatalog();res.setHeader('Cache-Control','public, max-age=0, s-maxage=30, stale-while-revalidate=60');return json(res,200,publicCatalog(data,new Date(),await readClickCounts()));}
+  if(method==='GET'&&route==='club/chaveiros'){
+   const member=await requireClub(req);
+   return json(res,200,{enabled:await hasKeychainAccess(member)});
+  }
+  if(method==='GET'&&route==='club/chaveiros/previa'){
+   const image=await keychainImage(await requireClub(req));
+   res.setHeader('Content-Type','image/webp');
+   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+   return res.end(image);
+  }
   if(method==='GET'&&route==='club/me'){const member=await requireClub(req,{allowPasswordChange:true});if(member.temporaryPassword)return json(res,200,{passwordChangeRequired:true});const {data}=await getCatalog();return json(res,200,await clubDashboard(member,data));}
   if(method==='GET'&&route==='club/notifications')return json(res,200,await partnerNotifications(await requireClub(req)));
   if(method==='GET'&&route==='club/instagram-promotion'){const member=await requireClub(req);await safelyAttributeBanner(req,member);return json(res,200,await trackPromotionAction(member,'visit',()=>instagramPromotion.status(member)));}
