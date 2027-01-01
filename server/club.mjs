@@ -18,6 +18,7 @@ import {getCatalog,readRecord,updateRecord} from './store.mjs';
 import {passwordHash} from './auth.mjs';
 import {isAvailable} from '../lib/product-order.mjs';
 import {releasedCatalog} from '../lib/via-sacra-release.mjs';
+import {allEvents} from '../lib/partner-notification-events.mjs';
 
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -63,9 +64,10 @@ export async function clubDashboard(member,data){
  const [purchased,granted,rewards]=await Promise.all([memberOwnedIds(member),collectionAccess(member,data),readRecord(PRINT_REWARDS_KEY)]);
  const owned=downloadIds(data,purchased,granted.productIds);
  const rewardCollections=new Set(rewards?.data?.config?.enabled?rewards.data.config.collectionIds:[]);
- const [licenses,coupons,purchases,subscription]=await Promise.all([ensureCollectionLicenses(member,data),readRecord('partner-coupons.json'),memberLicenses(member),subscriptionDashboard(member)]);
+ const [licenses,coupons,purchases,subscription,commerce]=await Promise.all([ensureCollectionLicenses(member,data),readRecord('partner-coupons.json'),memberLicenses(member),subscriptionDashboard(member),readRecord('commerce.json')]);
+ const releaseDates=new Map(allEvents(data).filter(event=>event.type==='launch').map(event=>[event.productId,event.at]));
  const legacy=new Set([...(licenses.licenses||[]).map(l=>l.productId),...(licenses.collectionLicenses||[]).flatMap(l=>l.productIds||[])]);
- return {member:partnerProfile(member,data),subscription:membershipSummary(subscription),collections:data.collections.filter(c=>c.published||c.buyersOnlyDownloads&&data.products.some(p=>p.collection===c.id&&p.access==='paid'&&purchased.has(p.id))).map(c=>({...c,printRewardEligible:rewardCollections.has(c.id),...(granted.collectionIds.has(c.id)?{complimentary:true,priceCents:0,priceUsdCents:0}:{})})),network:await ensurePartnerListing(member),downloads:clubProducts(marketCatalog(data,internationalBuyer(member)?'USD':'BRL'),owned,subscription.active,legacy,purchased).map(p=>granted.productIds.has(p.id)?{...p,complimentary:true,priceCents:0,priceUsdCents:0}:p),licenses:[...(licenses.licenses||[]).filter(l=>!data.products.some(p=>p.id===l.productId&&isPaidProduct(p))),...purchases],collectionLicenses:licenses.collectionLicenses||[],coupons:(coupons?.data?.coupons||[]).filter(c=>c.active&&(!c.expiresAt||Date.parse(c.expiresAt)>Date.now()))};
+ return {member:partnerProfile(member,data),subscription:membershipSummary(subscription),collections:data.collections.filter(c=>c.published||c.buyersOnlyDownloads&&data.products.some(p=>p.collection===c.id&&p.access==='paid'&&purchased.has(p.id))).map(c=>({...c,printRewardEligible:rewardCollections.has(c.id),...(granted.collectionIds.has(c.id)?{complimentary:true,priceCents:0,priceUsdCents:0}:{})})),network:await ensurePartnerListing(member),downloads:clubProducts(marketCatalog(data,internationalBuyer(member)?'USD':'BRL'),owned,subscription.active,legacy,purchased).map(p=>({...p,downloadCount:commerce?.data?.downloads?.[p.id]||0,publishedAt:releaseDates.get(p.id)||'',releaseOrder:data.products.findIndex(item=>item.id===p.id),...(granted.productIds.has(p.id)?{complimentary:true,priceCents:0,priceUsdCents:0}:{})})),licenses:[...(licenses.licenses||[]).filter(l=>!data.products.some(p=>p.id===l.productId&&isPaidProduct(p))),...purchases],collectionLicenses:licenses.collectionLicenses||[],coupons:(coupons?.data?.coupons||[]).filter(c=>c.active&&(!c.expiresAt||Date.parse(c.expiresAt)>Date.now()))};
 }
 export const couponSchema=z.object({
  id:z.string().uuid(),supplier:z.string().trim().min(1).max(150),code:z.string().trim().min(1).max(100),
