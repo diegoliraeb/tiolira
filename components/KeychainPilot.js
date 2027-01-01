@@ -5,10 +5,10 @@ import styles from './Keychains.module.css';
 
 const Editor = dynamic(() => import('./KeychainEditor'));
 const copy = {
- pt:['Chaveiros','Personalize a base dos três personagens com nomes e baixe a prévia em PNG.','Abrir personalizador','Em breve','Teste privado','Verificando acesso…','Não foi possível verificar o acesso.','Tentar novamente'],
- en:['Keychains','Personalize the three characters with names and download a PNG preview.','Open editor','Coming soon','Private test','Checking access…','Could not check access.','Try again'],
- es:['Llaveros','Personaliza la base de las tres figuras con nombres y descarga la vista previa en PNG.','Abrir editor','Próximamente','Prueba privada','Verificando acceso…','No se pudo verificar el acceso.','Volver a intentar'],
- fr:['Porte-clés','Personnalisez les trois personnages avec des prénoms et téléchargez l’aperçu PNG.','Ouvrir l’éditeur','Bientôt disponible','Test privé','Vérification de l’accès…','Impossible de vérifier l’accès.','Réessayer']
+ pt:['Gerador de chaveiros','Personalize seu santinho com o nome que quiser e imprima seu chaveiro.','Abrir gerador','Em breve','Teste privado','Verificando acesso…','Não foi possível verificar o acesso.','Tentar novamente'],
+ en:['Keychains','Choose your saint, add a name and print your keychain.','Open editor','Coming soon','Private test','Checking access…','Could not check access.','Try again'],
+ es:['Llaveros','Personaliza tu santo con el nombre que quieras e imprime tu llavero.','Abrir editor','Próximamente','Prueba privada','Verificando acceso…','No se pudo verificar el acceso.','Volver a intentar'],
+ fr:['Porte-clés','Choisissez votre saint, ajoutez le prénom de votre choix et imprimez votre porte-clés.','Ouvrir l’éditeur','Bientôt disponible','Test privé','Vérification de l’accès…','Impossible de vérifier l’accès.','Réessayer']
 };
 
 export default function KeychainPilot({lang,aiCopy,open,onBack,children}) {
@@ -41,14 +41,7 @@ export default function KeychainPilot({lang,aiCopy,open,onBack,children}) {
   <button type="button" className={'partner-ai-card '+styles.card} disabled={!allowed}
    onClick={()=>{window.location.hash='chaveiros';}}>
    <span className={styles.art} aria-hidden="true">
-    <svg viewBox="0 0 180 120" width="165" height="110" fill="none">
-     <circle cx="90" cy="24" r="20" stroke="#bc8e3f" strokeWidth="5"/>
-     <rect x="78" y="34" width="24" height="34" rx="12" fill="#173451"/>
-     <rect x="15" y="53" width="150" height="57" rx="13" fill="#0d2439"/>
-     <rect x="15" y="48" width="150" height="57" rx="13" fill="#193c58"/>
-     <path d="M90 31v19" stroke="#e3b866" strokeWidth="6" strokeLinecap="round"/>
-     <text x="90" y="85" textAnchor="middle" fontFamily="Georgia,serif" fontSize="25" fill="#ffe2a2">Tio Lira</text>
-    </svg>
+    <img src="/assets/click-sanctis-chaveiros.webp" alt="" width="900" height="600"/>
    </span>
    <span className="partner-ai-card-copy"><small>CLICK SANCTIS · {allowed?beta:state==='checking'?loading:state==='failed'?error:soon}</small>
     <strong>{title}</strong><span>{description}</span>{allowed&&<b>{action} →</b>}
