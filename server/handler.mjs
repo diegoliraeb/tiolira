@@ -223,8 +223,8 @@ export default async function handler(req,res){
    const member=await requireClub(req);
    if(member.email?.trim().toLowerCase()!=='lojatiolira@diegolira.com.br')fail('Gerador de plaquinhas em testes.',403);
    await rateLimit(req,'plaquinha-expositor',8,60_000,member.id);
-   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>36||!Array.isArray(input.bitmap)||input.bitmap.length!==56_000||!input.bitmap.every(value=>Number.isInteger(value)&&value>=0&&value<=255))fail('Dados da plaquinha inválidos.');
-   const bytes=buildPlaquinha3mf(Uint8Array.from(input.bitmap),560,100,input.name.trim());
+   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>36||!Array.isArray(input.bitmap)||input.bitmap.length!==52_000||!input.bitmap.every(value=>Number.isInteger(value)&&value>=0&&value<=255))fail('Dados da plaquinha inválidos.');
+   const bytes=buildPlaquinha3mf(Uint8Array.from(input.bitmap),520,100,input.name.trim());
    res.setHeader('Content-Type','model/3mf');
    res.setHeader('Content-Disposition','attachment; filename="Click-Sanctis-Plaquinha.3mf"');
    return res.end(Buffer.from(bytes));
