@@ -53,7 +53,7 @@ import {readClickCounts,recordProductClick} from './product-clicks.mjs';
 import { randomUUID } from 'node:crypto';
 import { put } from '@vercel/blob';
 import { configured, getCatalog, readRecord, writeRecord, updateRecord, Conflict } from './store.mjs';
-import {loadKeychains,makeKeychain} from './keychain-3mf.mjs';
+import {loadKeychains,serveKeychain} from './keychain-3mf.mjs';
 import {hasKeychainAccess,keychainImage} from './keychains.mjs';
 import {buildPlaquinha3mf} from '../lib/plaquinha-3mf.mjs';
 import { assertOrigin, requireAdmin, requireClub, passwordHash, verifyPassword, makeSession, sessionCookie, clubSessionCookie, safeEqual, rateLimit, setupReady, verifySetupToken } from './auth.mjs';
@@ -239,10 +239,7 @@ export default async function handler(req,res){
    const member=await requireClub(req);
    if(!await hasKeychainAccess(member))fail('Chaveiros em teste privado.',403);
    await rateLimit(req,'keychain-3mf',10,60_000,member.id);
-   const {bytes,filename}=makeKeychain((await loadKeychains()).library,input.saint,input.name);
-   res.setHeader('Content-Type','model/3mf');
-   res.setHeader('Content-Disposition','attachment; filename="'+filename+'"');
-   return res.end(Buffer.from(bytes));
+   return await serveKeychain(member,input,res);
   }
   if(method==='POST'&&route==='club/plaquinha-expositor'){
    const member=await requireClub(req);

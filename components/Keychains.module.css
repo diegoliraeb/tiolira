@@ -48,3 +48,8 @@
 .results p{padding:16px}
 .editor .print .picker .results li img{width:24px;height:44px;flex:none;object-fit:contain;background:transparent}
 @media(max-width:600px){.back{scroll-margin-top:14px}.picker input{scroll-margin-top:25vh}}
+.nameLine{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.nameLine label:last-child{cursor:pointer;font-size:13px}
+.nameLine input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--olive)}
+.print input:disabled{background:#eae6dd;cursor:not-allowed}
+.counter[hidden]{display:none}
