@@ -221,7 +221,6 @@ export default async function handler(req,res){
   if(method==='POST'&&route==='admin/purchase-email-webhook'){await requireAdmin(req);await rateLimit(req,'configure-email-webhook',5,60_000);return json(res,200,await configurePurchaseEmailWebhook());}
   if(method==='POST'&&route==='club/plaquinha-expositor'){
    const member=await requireClub(req);
-   if(member.email?.trim().toLowerCase()!=='lojatiolira@diegolira.com.br')fail('Gerador de plaquinhas em testes.',403);
    await rateLimit(req,'plaquinha-expositor',8,60_000,member.id);
    if(typeof input.name!=='string'||!input.name.trim()||input.name.length>36||!Array.isArray(input.bitmap)||input.bitmap.length!==52_000||!input.bitmap.every(value=>Number.isInteger(value)&&value>=0&&value<=255))fail('Dados da plaquinha inválidos.');
    const bytes=buildPlaquinha3mf(Uint8Array.from(input.bitmap),520,100,input.name.trim());
