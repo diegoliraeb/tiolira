@@ -1,0 +1,76 @@
+import {gunzipSync} from 'node:zlib';
+import {readRecord} from './store.mjs';
+import {keychains,keychainLayout,normalizeName} from '../lib/keychain-layout.mjs';
+import {xmlMesh,zip} from '../lib/three-mf-archive.mjs';
+
+// Versioned, private library of four closed filament meshes per saint, the
+// matching orthographic renders, extruded Manrope Bold glyphs and A1 PLA profile.
+export const KEYCHAIN_LIBRARY='keychains/print-v1.json';
+let cached;
+export async function loadKeychains(){
+ if(cached)return cached;
+ const encoded=(await readRecord(KEYCHAIN_LIBRARY))?.data?.gzip;
+ if(!encoded)throw Object.assign(Error('Moldes indisponíveis.'),{status:503});
+ const library=JSON.parse(gunzipSync(Buffer.from(encoded,'base64'),{maxOutputLength:16*1024*1024}));
+ const glyphs=Object.fromEntries(Object.entries(library.glyphs).map(([ch,{d,w,b,t}])=>[ch,{d,w,b,t}]));
+ const renders=Object.fromEntries(keychains.map(({id})=>[id,library[id].render]));
+ cached={library,preview:{glyphs,renders}};
+ return cached;
+}
+
+function raisedName(layout,font){
+ const v=[],t=[];
+ const round=n=>Math.round(n*100000)/100000;
+ for(const {ch,x,y} of layout.letters){
+  const mesh=font[ch].mesh,offset=v.length;
+  for(const [u,w,z] of mesh.v)v.push([round(x+u*layout.size),round(y+w*layout.size),round(3.4+z*.8)]);
+  for(const face of mesh.t)t.push(face.map(i=>offset+i));
+ }
+ return {v,t};
+}
+
+export function makeKeychain(library,id,input){
+ const model=keychains.find(item=>item.id===id);
+ const invalid=()=>{throw Object.assign(Error('Confira o santo e o nome do chaveiro.'),{status:400});};
+ if(!model||typeof input!=='string'||input.length>80)invalid();
+ const name=normalizeName(input);
+ if(!/^[\p{L}\p{N} .’'-]+$/u.test(name))invalid();
+ const layout=keychainLayout(model,name,library.glyphs);
+ if(layout.error)invalid();
+ const title=model.label+' - '+name;
+ const filename='Click-Sanctis-'+id+'-'+name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'')+'.3mf';
+ // A distinct name part shares the configured ink spool. Only server-owned
+ // shapes are accepted, never uploaded XML, vertices or printer settings.
+ const parts=[...library[id].parts,raisedName(layout,library.glyphs)];
+ const objects=[],components=[],config=[];
+ let faces=0;
+ for(const [index,part] of parts.entries()){
+  const partId=1100+index,spool=index===4?model.ink+1:index+1;
+  const label=index===4?'Nome - '+name:index===0?'Base e argola':'Relevo '+spool;
+  objects.push('<object id="'+partId+'" type="model">'+xmlMesh(part)+'</object>');
+  components.push('<component objectid="'+partId+'"/>');
+  config.push('<part id="'+partId+'" subtype="normal_part"><metadata key="name" value="'+label+'"/><metadata key="extruder" value="'+spool+'"/><mesh_stat face_count="'+part.t.length+'" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/></part>');
+  faces+=part.t.length;
+ }
+ const transform='1 0 0 0 1 0 0 0 1 128 128 0';
+ const xml='<?xml version="1.0" encoding="UTF-8"?>';
+ const content=xml+'<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" unit="millimeter">'+
+  '<metadata name="Application">BambuStudio-02.09.02.62</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Title">'+title+'</metadata>'+
+  '<resources>'+objects.join('')+'<object id="10" type="model" name="'+title+'"><components>'+components.join('')+'</components></object></resources>'+
+  '<build><item objectid="10" transform="'+transform+'" printable="1"/></build></model>';
+ const metadata=xml+'<config><object id="10"><metadata key="name" value="'+title+'"/><metadata key="extruder" value="1"/><metadata face_count="'+faces+'"/>'+config.join('')+
+  '</object><plate><metadata key="plater_id" value="1"/><metadata key="plater_name" value="Click Sanctis"/><metadata key="locked" value="false"/><model_instance><metadata key="object_id" value="10"/><metadata key="instance_id" value="0"/><metadata key="identify_id" value="15"/></model_instance></plate>'+
+  '<assemble><assemble_item object_id="10" instance_id="0" transform="'+transform+'" offset="0 0 0"/></assemble></config>';
+ const profile={...library.settings,filament_colour:model.colors,filament_multi_colour:model.colors,
+  ironing_type:'top',ironing_speed:'22',ironing_spacing:'0.1',ironing_flow:'10%',
+  ironing_inset:'0.21',top_surface_pattern:'monotonicline',top_surface_speed:'28',
+  top_surface_acceleration:['1000'],top_surface_line_width:'0.4',
+  enable_support:'0',curr_bed_type:'Textured PEI Plate',
+  flush_volumes_matrix:['0','500','440','650','300','0','340','490','280','330','0','500','230','300','300','0']};
+ const bytes=zip([
+  ['[Content_Types].xml',xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/octet-stream"/></Types>'],
+  ['_rels/.rels',xml+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
+  ['3D/3dmodel.model',content],['Metadata/model_settings.config',metadata],['Metadata/project_settings.config',JSON.stringify(profile)]
+ ]);
+ return {bytes,filename};
+}

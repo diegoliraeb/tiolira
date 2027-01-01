@@ -1,0 +1,88 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {keychains,keychainLayout,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
+import styles from './Keychains.module.css';
+
+const copy={
+ pt:['Escolha o santinho','Nome na base','Baixar chaveiro 3MF','Gerando 3MF…','Digite um nome.','Abrevie o nome para que as letras fiquem legíveis.','Use letras latinas, números e pontuação simples.','Abra o projeto no Bambu Studio, confira as cores do AMS e fatie. A argola metálica é colocada após a impressão.','Alisamento superior','Aguarde um minuto e tente novamente.','Não foi possível gerar o arquivo. Confira seu acesso e tente novamente.'],
+ en:['Choose a saint','Name on the base','Download 3MF keychain','Generating 3MF…','Enter a name.','Shorten the name to keep the letters legible.','Use Latin letters, numbers and simple punctuation.','Open the project in Bambu Studio, check AMS colors and slice. Metal ring not included.','Top surface ironing','Wait a minute and try again.','Could not generate the file. Check your access and try again.'],
+ es:['Elige el santo','Nombre en la base','Descargar llavero 3MF','Generando 3MF…','Escribe un nombre.','Acorta el nombre para que sea legible.','Usa letras latinas, números y puntuación sencilla.','Abre el proyecto en Bambu Studio, revisa los colores del AMS y lamina. Aro metálico no incluido.','Alisado superior','Espera un minuto e inténtalo de nuevo.','No se pudo generar el archivo. Revisa tu acceso e inténtalo de nuevo.'],
+ fr:['Choisissez un saint','Prénom sur le socle','Télécharger le porte-clés 3MF','Génération du 3MF…','Entrez un prénom.','Raccourcissez le prénom pour garder les lettres lisibles.','Utilisez des lettres latines, des chiffres et une ponctuation simple.','Ouvrez le projet dans Bambu Studio, vérifiez les couleurs de l’AMS et découpez. Anneau métallique non inclus.','Lissage supérieur','Attendez une minute puis réessayez.','Échec de la génération. Vérifiez votre accès puis réessayez.']
+};
+const lengthHints={
+ pt:'Até 10 caracteres, contando espaços.',
+ en:'Up to 10 characters, including spaces.',
+ es:'Hasta 10 caracteres, incluidos los espacios.',
+ fr:'10 caractères maximum, espaces compris.'
+};
+const imageUrl=render=>'data:image/webp;base64,'+render;
+
+export default function KeychainPrint({lang,strings,names,changeName}){
+ const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
+ const [index,select]=useState(0);
+ const [data,setData]=useState(null);
+ const [attempt,retry]=useState(0);
+ const [busy,setBusy]=useState(false);
+ const [notice,setNotice]=useState('');
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetch('/api/club/chaveiros/moldes',{cache:'no-store',signal:controller.signal})
+   .then(response=>{if(!response.ok)throw Error();return response.json();})
+   .then(value=>{if(!controller.signal.aborted)setData(value);})
+   .catch(()=>{if(!controller.signal.aborted)setData(false);});
+  return ()=>controller.abort();
+ },[attempt]);
+ if(data===null)return <p role="status">{strings[13]}</p>;
+ if(!data)return <p role="alert">{strings[10]} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{strings[11]}</button></p>;
+ const {glyphs,renders}=data;
+ const model=keychains[index],name=names[index];
+ const layout=keychainLayout(model,name,glyphs);
+ const hint=(lengthHints[lang]||lengthHints.pt).replace('10',String(MAX_NAME_LENGTH));
+ const count=normalizeName(name).length;
+ async function save(event){
+  event.preventDefault();
+  if(busy||layout.error)return;
+  setBusy(true);setNotice('');
+  try{
+   const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({saint:model.id,name})});
+   if(res.status===429){setNotice(limit);return;}
+   if(!res.ok||!res.headers.get('content-type')?.includes('model/3mf'))throw Error();
+   const link=document.createElement('a');
+   link.download=res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1]||model.id+'.3mf';
+   link.href=URL.createObjectURL(await res.blob());
+   document.body.append(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  }catch{setNotice(error);}
+  finally{setBusy(false);}
+ }
+ return <div className={styles.print}>
+  <form onSubmit={save} className={styles.controls}>
+   <label htmlFor="saint">{choose}</label>
+   <select id="saint" disabled={busy} value={index} onChange={e=>{select(Number(e.target.value));setNotice('')}}>
+    {keychains.map(({id},i)=><option key={id} value={i}>{strings[i]}</option>)}
+   </select>
+   <label htmlFor="saint-name">{label}</label>
+   <input id="saint-name" disabled={busy} autoComplete="off" maxLength={80} aria-describedby="print-length" value={name} aria-invalid={!!layout.error}
+    onChange={e=>{changeName(index,e.target.value);setNotice('')}}/>
+   <small id="print-length" className={styles.counter} aria-live="polite">
+    <span>{hint}</span><b>{count}/{MAX_NAME_LENGTH}</b>
+   </small>
+   {(layout.error||notice)&&<p role="alert">{{empty,long,glyph,limit:long}[layout.error]||notice}</p>}
+   <div className={styles.spec}>
+    <div className={styles.colors}>AMS {model.colors.map(color=><span key={color} style={{backgroundColor:color}} title={color}/>)}</div>
+    <small>Bambu Lab A1 · Ø 0,4 mm · PLA<br/>PEI · 0,20 mm · {finish}</small>
+   </div>
+   <button type="submit" disabled={busy||!!layout.error} className={styles.primary}>{busy?wait:download}</button>
+   <small>{help}</small>
+  </form>
+  <div className={styles.render}>
+   <svg viewBox="-22.5 -42 45 84" role="img" aria-label={strings[index]+' · '+name}>
+    <image x="-22.5" y="-42" width="45" height="84" href={imageUrl(renders[model.id])}/>
+    <g transform="scale(1 -1)" fill={model.colors[model.ink]}>
+     {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="evenodd" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
+    </g>
+   </svg>
+   <small>{model.width.toFixed(1)} × {model.height.toFixed(1)} × 4.2 mm</small>
+  </div>
+ </div>;
+}

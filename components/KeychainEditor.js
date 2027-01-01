@@ -1,12 +1,13 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import KeychainPrint from './KeychainPrint';
 import styles from './Keychains.module.css';
 
 const copy={
- pt:['Nossa Senhora Aparecida','Sagrado Coração de Jesus','São Francisco de Assis','Use o mesmo nome nos três','Sem nome','Baixar os três em PNG','Limpar','Baixar PNG','Prévia dos chaveiros personalizados','Quatro cores por personagem. A paleta muda entre os modelos.','A prévia não carregou. Confira sua sessão e tente novamente.','Tentar novamente','Prévia em imagem. O arquivo para impressão 3D ainda não está disponível.','Carregando prévia…'],
- en:['Our Lady of Aparecida','Sacred Heart of Jesus','Saint Francis of Assisi','Use the same name on all three','No name','Download all three as PNG','Clear','Download PNG','Personalized keychains preview','Four colors per character. Each model has its own palette.','Preview unavailable. Check your session and try again.','Try again','Image preview only. The 3D print file is not available yet.','Loading preview…'],
- es:['Nuestra Señora Aparecida','Sagrado Corazón de Jesús','San Francisco de Asís','Usar el mismo nombre en los tres','Sin nombre','Descargar los tres en PNG','Borrar','Descargar PNG','Vista previa de los llaveros','Cuatro colores por personaje. La paleta cambia según el modelo.','No se pudo cargar la imagen. Verifica tu sesión.','Reintentar','Vista previa en imagen. El archivo para impresión 3D aún no está disponible.','Cargando vista previa…'],
- fr:['Notre-Dame d’Aparecida','Sacré-Cœur de Jésus','Saint François d’Assise','Utiliser le même prénom pour les trois','Sans prénom','Télécharger les trois en PNG','Effacer','Télécharger le PNG','Aperçu des porte-clés personnalisés','Quatre couleurs par personnage. Chaque modèle a sa propre palette.','Aperçu indisponible. Vérifiez votre session.','Réessayer','Aperçu en image uniquement. Le fichier d’impression 3D n’est pas encore disponible.','Chargement de l’aperçu…']
+ pt:['Nossa Senhora Aparecida','Sagrado Coração de Jesus','São Francisco de Assis','Use o mesmo nome nos três','Sem nome','Baixar os três em PNG','Limpar','Baixar PNG','Prévia dos chaveiros personalizados','Quatro cores por personagem. A paleta muda entre os modelos.','A prévia não carregou. Confira sua sessão e tente novamente.','Tentar novamente','Mockup ilustrativo em PNG','Carregando prévia…'],
+ en:['Our Lady of Aparecida','Sacred Heart of Jesus','Saint Francis of Assisi','Use the same name on all three','No name','Download all three as PNG','Clear','Download PNG','Personalized keychains preview','Four colors per character. Each model has its own palette.','Preview unavailable. Check your session and try again.','Try again','Illustrative PNG mockup','Loading preview…'],
+ es:['Nuestra Señora Aparecida','Sagrado Corazón de Jesús','San Francisco de Asís','Usar el mismo nombre en los tres','Sin nombre','Descargar los tres en PNG','Borrar','Descargar PNG','Vista previa de los llaveros','Cuatro colores por personaje. La paleta cambia según el modelo.','No se pudo cargar la imagen. Verifica tu sesión.','Reintentar','Maqueta ilustrativa en PNG','Cargando vista previa…'],
+ fr:['Notre-Dame d’Aparecida','Sacré-Cœur de Jésus','Saint François d’Assise','Utiliser le même prénom pour les trois','Sans prénom','Télécharger les trois en PNG','Effacer','Télécharger le PNG','Aperçu des porte-clés personnalisés','Quatre couleurs par personnage. Chaque modèle a sa propre palette.','Aperçu indisponible. Vérifiez votre session.','Réessayer','Maquette illustrative en PNG','Chargement de l’aperçu…']
 };
 // Coordinates are in pixels on the private 1536 × 1024 master.
 const models=[
@@ -62,13 +63,16 @@ export default function KeychainEditor({lang,title,beta}){
  const [failed,setFailed]=useState(false);
  const [attempt,setAttempt]=useState(0);
  const canvas=useRef(null);
+ const [opened,setOpened]=useState(false);
+ const changeName=(i,value)=>setNames(names.map((name,index)=>linked||index===i?value:name));
  useEffect(()=>{
+  if(!opened)return;
   const source=new Image();
   source.onload=()=>setImage(source);
   source.onerror=()=>setFailed(true);
   source.src='/api/club/chaveiros/previa';
   return ()=>{source.onload=null;source.onerror=null;};
- },[attempt]);
+ },[attempt,opened]);
  useEffect(()=>{
   if(!image)return;
   const ctx=canvas.current.getContext('2d');
@@ -77,6 +81,9 @@ export default function KeychainEditor({lang,title,beta}){
  },[image,names]);
  return <section className={'club-library '+styles.editor}>
   <header className="partner-panel-heading"><p className="eyebrow">CLICK SANCTIS · {beta}</p><h2>{title}</h2><p>{palette}</p></header>
+  <KeychainPrint lang={lang} strings={strings} names={names} changeName={changeName}/>
+  <details className={styles.mockup} onToggle={e=>{if(e.currentTarget.open)setOpened(true)}}>
+  <summary>{hint}</summary>
   {failed?<p role="alert">{error} <button className="text-link" type="button" onClick={()=>{setFailed(false);setAttempt(a=>a+1)}}>{retry}</button></p>:
   <div className={styles.layout}>
    <div className={styles.preview}>
@@ -91,7 +98,7 @@ export default function KeychainEditor({lang,title,beta}){
      <label htmlFor={'k-'+model.id}>{strings[i]}</label>
      <div className={styles.row}>
       <input type="text" id={'k-'+model.id} autoComplete="off" placeholder={blank} maxLength={28} value={names[i]}
-       onChange={e=>setNames(names.map((name,index)=>linked||index===i?e.target.value:name))}/>
+       onChange={e=>changeName(i,e.target.value)}/>
       <button type="button" disabled={!image} onClick={()=>saveImage(canvas.current,model)} aria-label={download+' · '+strings[i]} title={download}>↓ PNG</button>
      </div>
      <div className={styles.colors}>{model.colors.map(color=><span key={color} style={{backgroundColor:color}} title={color}/>)}</div>
@@ -100,8 +107,9 @@ export default function KeychainEditor({lang,title,beta}){
      <button type="button" className={styles.primary} disabled={!image} onClick={()=>saveImage(canvas.current)}>{save}</button>
      <button type="button" onClick={()=>setNames(models.map(()=>''))}>{clear}</button>
     </div>
-    <small>{hint}</small>
+
    </div>
   </div>}
+  </details>
  </section>;
 }
