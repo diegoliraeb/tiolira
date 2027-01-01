@@ -5,35 +5,18 @@
 .art img{display:block;width:100%;height:auto;border-radius:12px}
 .back{scroll-margin-top:88px}
 .editor{container-type:inline-size}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,35%);gap:clamp(18px,3vw,32px);align-items:start;margin-top:24px}
-.preview{overflow:hidden;border-radius:16px;background:#f6ebd9;position:sticky;top:92px}
-.preview p{padding:24px}
-.sheet:not([hidden]){display:block;width:100%;height:auto}
 .controls{display:grid;gap:16px;min-width:0}
 .controls label{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);font-weight:700}
-.sync input{margin:0;accent-color:var(--olive);width:18px;height:18px;min-height:0}
-.field{border-top:1px solid #e4dfd3;padding-top:13px;min-width:0}
-.row,.actions,.colors{display:flex;gap:8px;margin-top:8px}
-.colors{gap:5px}
+.colors{display:flex;gap:5px}
 .colors span{width:16px;height:10px;box-shadow:inset 0 0 0 1px #0002;border-radius:4px}
-.row input{flex:1;min-width:0;width:0;border:1px solid #cfc8ba;border-radius:9px;color:var(--ink);font:600 16px Arial,sans-serif;padding:10px 12px;background:#fff}
 .controls button{font:700 13px Arial,sans-serif;padding:11px 12px;background:#fffcf6;border:1px solid #d4c8ae;border-radius:9px;color:var(--ink);min-height:42px}
 .controls button:enabled:hover{filter:brightness(.95)}
 .controls button:disabled{opacity:.55;cursor:wait}
 .controls .primary{flex:1;background:var(--olive);border-color:var(--olive);color:#fff}
 .controls small{font-size:12px;line-height:1.5;color:var(--muted)}
-@container(max-width:760px){
- .layout{grid-template-columns:1fr;gap:16px}
- .preview{position:static}
-}
-@media(max-width:600px) and (min-height:650px){
- .back{scroll-margin-top:14px}
- .row input{scroll-margin-top:42vh}
- .preview{position:sticky;top:8px;z-index:1;box-shadow:0 3px 16px #3020001f}
-}
 .print{display:grid;grid-template-columns:minmax(260px,1fr) 1fr;gap:clamp(24px,5vw,64px);align-items:center;margin:24px 0}
 .print .controls{gap:12px}
-.print input,.print select{width:100%;min-width:0;background:white;border:1px solid #cfc8ba;border-radius:10px;padding:12px;color:var(--ink);font-size:16px;margin-bottom:4px}
+.print input{width:100%;min-width:0;background:white;border:1px solid #cfc8ba;border-radius:10px;padding:12px;color:var(--ink);font-size:16px;margin-bottom:4px}
 .print .primary{font-size:16px;padding:15px;flex:none}
 .print .primary:disabled{cursor:not-allowed}
 .print [role=alert]{margin:0;color:#912f15;font-size:14px}
@@ -42,8 +25,6 @@
 .spec span{width:24px;height:20px;border-radius:6px}
 .render{display:grid;justify-items:center;gap:6px;background:radial-gradient(#fffaf1,#efe6d8);border-radius:20px;padding:16px;color:#685c49}
 .render svg{display:block;width:100%;height:420px;filter:drop-shadow(3px 6px 5px #4a2c163b)}
-.mockup{border-top:1px solid #e4dfd3;padding-top:18px}
-.mockup summary{cursor:pointer;font-weight:700;color:var(--olive)}
 @container(max-width:620px){
  .print{grid-template-columns:minmax(0,1fr);gap:18px}
  .render{grid-row:1;padding:10px}
@@ -55,3 +36,15 @@
 .counter{display:flex;justify-content:space-between;gap:8px;margin-top:-8px}
 .print input[aria-invalid=true]{border-color:#912f15}
 .print input[aria-invalid=true]+.counter{color:#912f15}
+.picker{position:relative;min-width:0}
+.picker input{padding-right:40px;text-overflow:ellipsis}
+.picker svg{pointer-events:none;position:absolute;top:14px;right:14px;width:20px;color:var(--olive)}
+.results{position:absolute;inset:calc(100% - 2px) 0 auto;z-index:5;border:1px solid #d4c8ae;border-radius:12px;background:white;box-shadow:0 10px 24px #35240322;overflow:hidden}
+.results ul{margin:0;padding:0;list-style:none;max-height:min(260px,36vh);overflow:auto;overscroll-behavior:contain}
+.results li,.results p{margin:0;display:flex;align-items:center;gap:12px;font-size:15px;padding:7px 14px}
+.results li{cursor:pointer}
+.results li[data-active=true],.results li:hover{background:#f5f0e4;color:var(--olive)}
+.results li span{margin-left:auto}
+.results p{padding:16px}
+.editor .print .picker .results li img{width:24px;height:44px;flex:none;object-fit:contain;background:transparent}
+@media(max-width:600px){.back{scroll-margin-top:14px}.picker input{scroll-margin-top:25vh}}

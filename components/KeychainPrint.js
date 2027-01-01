@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {keychains,keychainLayout,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
+import SaintPicker from './SaintPicker';
 import styles from './Keychains.module.css';
 
 const copy={
@@ -17,7 +18,7 @@ const lengthHints={
 };
 const imageUrl=render=>'data:image/webp;base64,'+render;
 
-export default function KeychainPrint({lang,strings,names,changeName}){
+export default function KeychainPrint({lang,labels,messages,name,setName}){
  const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
  const [index,select]=useState(0);
  const [data,setData]=useState(null);
@@ -32,10 +33,10 @@ export default function KeychainPrint({lang,strings,names,changeName}){
    .catch(()=>{if(!controller.signal.aborted)setData(false);});
   return ()=>controller.abort();
  },[attempt]);
- if(data===null)return <p role="status">{strings[13]}</p>;
- if(!data)return <p role="alert">{strings[10]} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{strings[11]}</button></p>;
+ if(data===null)return <p role="status">{messages.loading}</p>;
+ if(!data)return <p role="alert">{messages.error} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{messages.retry}</button></p>;
  const {glyphs,renders}=data;
- const model=keychains[index],name=names[index];
+ const model=keychains[index];
  const layout=keychainLayout(model,name,glyphs);
  const hint=(lengthHints[lang]||lengthHints.pt).replace('10',String(MAX_NAME_LENGTH));
  const count=normalizeName(name).length;
@@ -58,12 +59,11 @@ export default function KeychainPrint({lang,strings,names,changeName}){
  return <div className={styles.print}>
   <form onSubmit={save} className={styles.controls}>
    <label htmlFor="saint">{choose}</label>
-   <select id="saint" disabled={busy} value={index} onChange={e=>{select(Number(e.target.value));setNotice('')}}>
-    {keychains.map(({id},i)=><option key={id} value={i}>{strings[i]}</option>)}
-   </select>
+   <SaintPicker labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
+    onSelect={i=>{select(i);setNotice('')}}/>
    <label htmlFor="saint-name">{label}</label>
    <input id="saint-name" disabled={busy} autoComplete="off" maxLength={80} aria-describedby="print-length" value={name} aria-invalid={!!layout.error}
-    onChange={e=>{changeName(index,e.target.value);setNotice('')}}/>
+    onChange={e=>{setName(e.target.value);setNotice('')}}/>
    <small id="print-length" className={styles.counter} aria-live="polite">
     <span>{hint}</span><b>{count}/{MAX_NAME_LENGTH}</b>
    </small>
@@ -76,7 +76,7 @@ export default function KeychainPrint({lang,strings,names,changeName}){
    <small>{help}</small>
   </form>
   <div className={styles.render}>
-   <svg viewBox="-22.5 -42 45 84" role="img" aria-label={strings[index]+' · '+name}>
+   <svg viewBox="-22.5 -42 45 84" role="img" aria-label={(labels[model.id]||model.label)+' · '+name}>
     <image x="-22.5" y="-42" width="45" height="84" href={imageUrl(renders[model.id])}/>
     <g transform="scale(1 -1)" fill={model.colors[model.ink]}>
      {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="evenodd" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
