@@ -53,6 +53,7 @@ import {readClickCounts,recordProductClick} from './product-clicks.mjs';
 import { randomUUID } from 'node:crypto';
 import { put } from '@vercel/blob';
 import { configured, getCatalog, readRecord, writeRecord, updateRecord, Conflict } from './store.mjs';
+import {buildPlaquinha3mf} from '../lib/plaquinha-3mf.mjs';
 import { assertOrigin, requireAdmin, requireClub, passwordHash, verifyPassword, makeSession, sessionCookie, clubSessionCookie, safeEqual, rateLimit, setupReady, verifySetupToken } from './auth.mjs';
 import { productSchema,collectionSchema,planSchema,storeSchema,applicationSchema,clubRegistrationSchema,settingsSchema,publicCatalog } from './schema.mjs';
 import {encodeLogo,saveLogo,logoPath} from './store-logo.mjs';
@@ -218,6 +219,16 @@ export default async function handler(req,res){
    await requireAdmin(req);return json(res,200,await (route==='admin/reviews'?moderateReview:creatorReply)(input));
   }
   if(method==='POST'&&route==='admin/purchase-email-webhook'){await requireAdmin(req);await rateLimit(req,'configure-email-webhook',5,60_000);return json(res,200,await configurePurchaseEmailWebhook());}
+  if(method==='POST'&&route==='club/plaquinha-expositor'){
+   const member=await requireClub(req);
+   if(member.email?.trim().toLowerCase()!=='lojatiolira@diegolira.com.br')fail('Gerador de plaquinhas em testes.',403);
+   await rateLimit(req,'plaquinha-expositor',8,60_000,member.id);
+   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>36||!Array.isArray(input.bitmap)||input.bitmap.length!==56_000||!input.bitmap.every(value=>Number.isInteger(value)&&value>=0&&value<=255))fail('Dados da plaquinha inválidos.');
+   const bytes=buildPlaquinha3mf(Uint8Array.from(input.bitmap),560,100,input.name.trim());
+   res.setHeader('Content-Type','model/3mf');
+   res.setHeader('Content-Disposition','attachment; filename="Click-Sanctis-Plaquinha.3mf"');
+   return res.end(Buffer.from(bytes));
+  }
   if(method==='POST'&&route==='club/cost-sheet-pdf'){const member=await requireClub(req);await rateLimit(req,'cost-sheet-pdf:'+member.id,20,60_000);const {data}=await getCatalog();const pdf=await costSheetPdf(costSheetReport(input,data),{partnerName:member.name});res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition','attachment; filename="ficha-tio-lira.pdf"');return res.end(Buffer.from(pdf));}
   if(method==='POST'&&route==='club/cost-sheets'){const member=await requireClub(req);await rateLimit(req,'cost-sheets:'+member.id,40,60_000);return json(res,200,await saveCostSheet(member,input));}
   if(method==='POST'&&route==='club/cart-quote'){const member=await requireClub(req);await rateLimit(req,'cart-quote',40,60_000);return json(res,200,await quoteCheckout(member,input));}
