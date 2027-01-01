@@ -12,8 +12,10 @@ const labels = {
 function linesFor(ctx, name) {
   const words = name.trim().replace(/\s+/g, ' ').split(' ');
   if (words.length < 2) return [name.trim()];
-  ctx.font = '48px Georgia, serif';
-  if (ctx.measureText(name).width <= 530) return [name.trim()];
+  ctx.font = 'bold 200px Georgia, serif';
+  const full = ctx.measureText(name);
+  const height = full.actualBoundingBoxAscent + full.actualBoundingBoxDescent;
+  if (full.width / height * 5.344 <= 51.644) return [name.trim()];
   let best = [name.trim()], score = Infinity;
   for (let i = 1; i < words.length; i++) {
     const parts = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
@@ -28,17 +30,37 @@ function drawName(canvas, name) {
   const ctx = canvas.getContext('2d', {willReadFrequently: true});
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const lines = linesFor(ctx, name);
-  let size = lines.length === 1 ? 52 : 38;
-  do {
-    ctx.font = `${size}px Georgia, 'Times New Roman', serif`;
-    if (lines.every(line => ctx.measureText(line).width <= 544)) break;
-    size--;
-  } while (size > 18);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#e8c373';
-  if (lines.length === 1) ctx.fillText(lines[0], 280, 50);
-  else { ctx.fillText(lines[0], 280, 30); ctx.fillText(lines[1], 280, 70); }
-  const data = ctx.getImageData(0, 0, 560, 100).data;
-  const bitmap = new Uint8Array(560 * 100);
+  const pixelsPerMm = 10;
+  for (let index = 0; index < lines.length; index++) {
+    const text = lines[index];
+    const source = document.createElement('canvas');
+    const sourceCtx = source.getContext('2d', {willReadFrequently: true});
+    sourceCtx.font = 'bold 200px Georgia, serif';
+    const metrics = sourceCtx.measureText(text);
+    source.width = Math.ceil(metrics.width + 80);
+    source.height = 330;
+    sourceCtx.font = 'bold 200px Georgia, serif';
+    sourceCtx.fillStyle = '#D8AA43';
+    sourceCtx.fillText(text, 40, 250);
+    const sourceData = sourceCtx.getImageData(0, 0, source.width, source.height).data;
+    let left = source.width, right = 0, top = source.height, bottom = 0;
+    for (let y = 0; y < source.height; y++) for (let x = 0; x < source.width; x++) {
+      if (sourceData[(y * source.width + x) * 4 + 3] <= 127) continue;
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    if (left > right) continue;
+    const glyphWidth = right - left + 1, glyphHeight = bottom - top + 1;
+    const maxHeight = lines.length === 1 ? 5.344 : 4.094;
+    const scale = Math.min(51.644 / glyphWidth, maxHeight / glyphHeight);
+    const drawWidth = glyphWidth * scale * pixelsPerMm;
+    const drawHeight = glyphHeight * scale * pixelsPerMm;
+    const centerY = lines.length === 1 ? 0 : index === 0 ? -2.525 : 2.525;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(source, left, top, glyphWidth, glyphHeight, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2 + centerY * pixelsPerMm, drawWidth, drawHeight);
+  }
+  const data = ctx.getImageData(0, 0, 520, 100).data;
+  const bitmap = new Uint8Array(520 * 100);
   for (let i = 0; i < bitmap.length; i++) bitmap[i] = data[i * 4 + 3];
   return bitmap;
 }
@@ -71,7 +93,7 @@ export default function PlaquinhaGenerator({lang = 'pt'}) {
     <header className="partner-panel-heading"><p className="eyebrow">TIO LIRA IA · CLICK SANCTIS</p><h2>{t.title}</h2><p>{t.intro}</p></header>
     <div className="plaquinha-layout">
       <div className="plaquinha-controls"><label htmlFor="plaquinha-name">{t.name}</label><input id="plaquinha-name" maxLength="36" value={name} placeholder={t.placeholder} onChange={event => setName(event.target.value)} autoComplete="off"/><small>{name.length}/36</small><p>{t.tip}</p><button type="button" className="button primary" disabled={!name.trim()} onClick={download}>{t.download} ↓</button>{error && <p role="alert" className="status-message">{error}</p>}</div>
-      <div className="plaquinha-preview"><span className="eyebrow">{t.preview}</span><div className="plaquinha-stage" onPointerDown={event => { start.current = {x: event.clientX, angle}; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (start.current) setAngle(Math.max(-35, Math.min(35, start.current.angle + (event.clientX - start.current.x) * 0.25))); }} onPointerUp={() => { start.current = null; }} onPointerCancel={() => { start.current = null; }}><div className="plaquinha-model" style={{transform: `rotateX(15deg) rotateY(${angle}deg)`}}><div className="plaquinha-face"><canvas ref={canvas} width="560" height="100" aria-label={name}/></div><div className="plaquinha-edge plaquinha-edge-top"/><div className="plaquinha-edge plaquinha-edge-right"/></div></div><input type="range" min="-35" max="35" value={angle} onChange={event => setAngle(Number(event.target.value))} aria-label="Girar plaquinha"/></div>
+      <div className="plaquinha-preview"><span className="eyebrow">{t.preview}</span><div className="plaquinha-stage" onPointerDown={event => { start.current = {x: event.clientX, angle}; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if (start.current) setAngle(Math.max(-35, Math.min(35, start.current.angle + (event.clientX - start.current.x) * 0.25))); }} onPointerUp={() => { start.current = null; }} onPointerCancel={() => { start.current = null; }}><div className="plaquinha-model" style={{transform: `rotateX(15deg) rotateY(${angle}deg)`}}><div className="plaquinha-face"><canvas ref={canvas} width="520" height="100" aria-label={name}/></div><div className="plaquinha-edge plaquinha-edge-top"/><div className="plaquinha-edge plaquinha-edge-right"/></div></div><input type="range" min="-35" max="35" value={angle} onChange={event => setAngle(Number(event.target.value))} aria-label="Girar plaquinha"/></div>
     </div>
   </section>;
 }
