@@ -8,7 +8,8 @@ import {xmlMesh,zip} from '../lib/three-mf-archive.mjs';
 // Keep shared glyphs, settings and previews separate from the private solids.
 // A download loads just the chosen saint after the route's pilot access check.
 const root='keychains/print-v2';
-export const KEYCHAIN_LIBRARY=root+'/index.json';
+// A versioned index keeps previews and printed text on the same glyph set.
+export const KEYCHAIN_LIBRARY=root+'/index-nonzero-1.json';
 export function keychainMeshKey(id){
  if(!keychains.some(model=>model.id===id))throw Object.assign(Error('Santinho inválido.'),{status:400});
  return root+'/'+id+'.json';
@@ -22,7 +23,8 @@ async function unpack(key){
 let cached;
 export async function loadKeychains(){
  if(cached)return cached;
- const {settings,glyphs,renders}=await unpack(KEYCHAIN_LIBRARY);
+ const {settings,glyphs,renders,glyphFormat}=await unpack(KEYCHAIN_LIBRARY);
+ if(glyphFormat!=='manrope-nonzero-1')throw unavailable();
  if(!keychains.every(({id})=>renders?.[id]))throw unavailable();
  const outlines=Object.fromEntries(Object.entries(glyphs).map(([ch,{d,w,b,t}])=>[ch,{d,w,b,t}]));
  cached={library:{settings,glyphs},preview:{glyphs:outlines,renders}};
