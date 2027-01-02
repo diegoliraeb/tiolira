@@ -4,28 +4,36 @@ import styles from './Keychains.module.css';
 
 const copy={
  pt:{
-  trial:'Personalize todos os santinhos e baixe São Francisco de Assis grátis.',all:'Liberar todos os santinhos',active:'Módulo ativo até',expired:'Módulo vencido em',paused:'Módulo suspenso. Validade até',
+  trial:'Personalize seu santinho!',
+  collection:'O módulo inclui todos os chaveiros Click Sanctis já disponíveis e todos os lançamentos da coleção durante os 12 meses de acesso.',
+  all:'Liberar todos os santinhos',active:'Módulo ativo até',expired:'Módulo vencido em',paused:'Módulo suspenso. Validade até',
   terms:'12 meses a partir do pagamento. Renovação manual, separada da assinatura comercial. O acesso completo exige assinatura comercial ativa.',
   commercial:'Ver assinatura comercial',profile:'Atualizar CPF ou CNPJ',unavailable:'Pagamento indisponível no momento.',
   card:'Cartão de crédito',pay:'Gerar cobrança de',open:'Abrir pagamento',pending:'Aguardando confirmação do pagamento.',refresh:'Verificar pagamento',
   error:'Não foi possível confirmar. Atualize a página para consultar a cobrança.',demo:'Simulação privada, sem cobrança.',renew:'Renovar módulo'
  },
  en:{
-  trial:'Personalize every saint and download Saint Francis of Assisi for free.',all:'Unlock all saints',active:'Module active until',expired:'Module expired on',paused:'Module suspended. Valid until',
+  trial:'Personalize your saint!',
+  collection:'The module includes all current Click Sanctis keychains and every new addition to the collection during your 12 months of access.',
+  all:'Unlock all saints',active:'Module active until',expired:'Module expired on',paused:'Module suspended. Valid until',
   terms:'12 months from payment. Renew manually, separately from your commercial subscription. Full access requires an active commercial subscription.',
   commercial:'View commercial subscription',profile:'Update CPF or CNPJ',unavailable:'Payment is currently unavailable.',
   card:'Credit card',pay:'Create payment for',open:'Open payment',pending:'Waiting for payment confirmation.',refresh:'Check payment',
   error:'Could not confirm. Reload to check your payment.',demo:'Private preview without charges.',renew:'Renew module'
  },
  es:{
-  trial:'Personaliza todos los santos y descarga gratis a San Francisco de Asís.',all:'Desbloquear todos los santos',active:'Módulo activo hasta el',expired:'Módulo vencido el',paused:'Módulo suspendido. Válido hasta el',
+  trial:'¡Personaliza tu santo!',
+  collection:'El módulo incluye todos los llaveros Click Sanctis disponibles y todos los lanzamientos de la colección durante tus 12 meses de acceso.',
+  all:'Desbloquear todos los santos',active:'Módulo activo hasta el',expired:'Módulo vencido el',paused:'Módulo suspendido. Válido hasta el',
   terms:'12 meses desde el pago. Renovación manual separada de la suscripción comercial. El acceso completo requiere una suscripción comercial activa.',
   commercial:'Ver suscripción comercial',profile:'Actualizar CPF o CNPJ',unavailable:'Pago no disponible por el momento.',
   card:'Tarjeta de crédito',pay:'Generar cobro de',open:'Abrir pago',pending:'Esperando la confirmación del pago.',refresh:'Verificar pago',
   error:'No se pudo confirmar. Recarga la página para consultar el pago.',demo:'Simulación privada sin cargos.',renew:'Renovar módulo'
  },
  fr:{
-  trial:'Personnalisez tous les saints et téléchargez gratuitement saint François d’Assise.',all:'Débloquer tous les saints',active:'Module actif jusqu’au',expired:'Module expiré le',paused:'Module suspendu. Valable jusqu’au',
+  trial:'Personnalisez votre saint !',
+  collection:'Le module inclut tous les porte-clés Click Sanctis déjà disponibles et toutes les nouveautés de la collection pendant vos 12 mois d’accès.',
+  all:'Débloquer tous les saints',active:'Module actif jusqu’au',expired:'Module expiré le',paused:'Module suspendu. Valable jusqu’au',
   terms:'12 mois à compter du paiement. Renouvellement manuel distinct de l’abonnement commercial. L’accès complet nécessite un abonnement commercial actif.',
   commercial:'Voir l’abonnement commercial',profile:'Mettre à jour le CPF ou le CNPJ',unavailable:'Paiement indisponible pour le moment.',
   card:'Carte de crédit',pay:'Créer un paiement de',open:'Ouvrir le paiement',pending:'En attente de confirmation du paiement.',refresh:'Vérifier le paiement',
@@ -56,10 +64,12 @@ export default function KeychainPass({access,onChange,lang,offer,annual,showOffe
  return <>
   <aside className={styles.pass} aria-live="polite">
    <div>
-    {!term?.active&&<strong>{text.trial}</strong>}
+    {!term?.active&&<>
+     <strong>{text.trial}</strong>
+     <p>{text.collection}</p>
+    </>}
     {date&&<strong>{term.active?(commercial?text.active:text.paused):text.expired} {date}</strong>}
     {term?.active&&<p>{text.terms}</p>}
-    {pilot&&<small>{text.demo}</small>}
    </div>
    {term?.active?(!commercial&&<a href="#assinatura">{text.commercial} →</a>):
     <button type="button" aria-haspopup="dialog" onClick={showOffer}>
