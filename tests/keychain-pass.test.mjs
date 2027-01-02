@@ -74,7 +74,12 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.equal(trial.full,false);
  assert.equal((await call(stranger,'/pagar',{...buy,memberId:buyer.id,commercial:true})).code,403);
  for(const member of [buyer,stranger]){
-  assert.deepEqual(Object.keys((await call(member,'/moldes')).data.renders),['francisco']);
+  const preview=(await call(member,'/moldes')).data;
+  assert.deepEqual(Object.keys(preview.renders),keychains.map(m=>m.id));
+  assert.equal(preview.glyphs.A.d,'M0 0Z');
+  assert.equal(preview.glyphs.A.mesh,undefined);
+  assert.deepEqual(Object.keys(preview).sort(),['glyphs','renders']);
+  assert.equal((await call(member,'/3mf',{saint:'aparecida',name:'A'})).code,403);
   assert.equal((await call(member,'/previa')).code,403);
   assert.equal((await call(member,'/3mf',{saint:'francisco',name:'A'})).code,200);
   assert.equal((await call(member,'/3mf',{saint:'francisco',blank:true})).code,200);
@@ -85,6 +90,7 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  const orders=await Promise.all([call(buyer,'/pagar',buy),call(buyer,'/pagar',buy)]);
  assert.ok(orders.every(r=>r.code===200&&!r.data.full));
  assert.equal(charges,1);
+ assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,403);
  assert.equal((await call(buyer)).data.term.pending.url,payment.invoiceUrl);
  const event=auth=>call(null,'/api/webhooks/asaas',{id:'evt',event:'PAYMENT_CONFIRMED',payment:{...payment,status:'CONFIRMED'}},auth);
  assert.equal((await event('fake')).code,401);
@@ -123,5 +129,7 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.equal((await event()).code,200);
  assert.equal((await call(buyer)).data.full,false);
  assert.equal((await moduleReport())[0].status,'revoked');
+ assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,403);
+ assert.equal((await call(buyer,'/3mf',{saint:'francisco',name:'A'})).code,200);
  assert.deepEqual((await readRecord(commercialKey)).data.purchases,[grant]);
 });
