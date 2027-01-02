@@ -24,11 +24,11 @@ const lengthHints={
 };
 const imageUrl=render=>'data:image/webp;base64,'+render;
 
-export default function KeychainPrint({lang,labels,messages,name,setName}){
+export default function KeychainPrint({lang,labels,messages,name,setName,trial}){
  const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
  const [blank,setBlank]=useState(false);
  const [withoutName,traceNotice]=options[lang]||options.pt;
- const [index,select]=useState(0);
+ const [index,select]=useState(()=>trial?keychains.findIndex(m=>m.id==='francisco'):0);
  const [data,setData]=useState(null);
  const [attempt,retry]=useState(0);
  const [busy,setBusy]=useState(false);
@@ -67,9 +67,11 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
  }
  return <div className={styles.print}>
   <form onSubmit={save} className={styles.controls}>
+   {trial?<strong>{labels[model.id]||model.label}</strong>:<>
    <label htmlFor="saint">{choose}</label>
    <SaintPicker labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
     onSelect={i=>{select(i);setNotice('')}}/>
+   </>}
    <div className={styles.nameLine}>
     <label htmlFor="saint-name">{label}</label>
     <label><input type="checkbox" checked={blank} disabled={busy} onChange={e=>{setBlank(e.target.checked);setNotice('')}}/>{withoutName}</label>

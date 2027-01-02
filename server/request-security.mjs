@@ -4,7 +4,7 @@ const fail=(message,status)=>{throw Object.assign(Error(message),{status});};
 // Login and telemetry must never allocate the old 36 MB global JSON allowance.
 export function requestBodyLimit(route){
  if(route==='admin/download-traces/inspect')return 4096;
- if(route==='club/chaveiros/3mf')return 1024;
+ if(route.startsWith('club/chaveiros/'))return 1024;
  if(route==='polls/click-sanctis')return 2048;
  if(route.startsWith('sanctis-sponsorship/'))return 4096;
  if(route==='admin/upload')return 35_500_000;

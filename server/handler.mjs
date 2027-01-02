@@ -54,7 +54,8 @@ import { randomUUID } from 'node:crypto';
 import { put } from '@vercel/blob';
 import { configured, getCatalog, readRecord, writeRecord, updateRecord, Conflict } from './store.mjs';
 import {loadKeychains,serveKeychain} from './keychain-3mf.mjs';
-import {hasKeychainAccess,keychainImage} from './keychains.mjs';
+import {moduleReport,moduleWebhook} from './keychain-payments.mjs';
+import {keychainAccess,keychainBilling,requireKeychain,TRIAL_SAINT,keychainImage} from './keychains.mjs';
 import {buildPlaquinha3mf} from '../lib/plaquinha-3mf.mjs';
 import { assertOrigin, requireAdmin, requireClub, passwordHash, verifyPassword, makeSession, sessionCookie, clubSessionCookie, safeEqual, rateLimit, setupReady, verifySetupToken } from './auth.mjs';
 import { productSchema,collectionSchema,planSchema,storeSchema,applicationSchema,clubRegistrationSchema,settingsSchema,publicCatalog } from './schema.mjs';
@@ -86,7 +87,7 @@ export default async function handler(req,res){
   if(method==='POST'&&route==='webhooks/paypal'){let raw=typeof req.body==='string'?req.body:null;if(raw===null&&req.body!==undefined)fail('Webhook exige corpo original.',400);if(raw===null){const chunks=[];let size=0;for await(const part of req){size+=Buffer.byteLength(part);if(size>1_000_000)fail('Evento muito grande.',413);chunks.push(Buffer.from(part));}raw=Buffer.concat(chunks).toString('utf8');}await receivePaypalWebhook(req.headers,raw);return json(res,200,{received:true});}
   if(method==='POST'&&route==='webhooks/email-delivery'){let raw=typeof req.body==='string'?req.body:null;if(raw===null&&req.body!==undefined)fail('Webhook exige corpo original.',400);if(raw===null){const chunks=[];let size=0;for await(const part of req){size+=Buffer.byteLength(part);if(size>1_000_000)fail('Evento muito grande.',413);chunks.push(Buffer.from(part));}raw=Buffer.concat(chunks).toString('utf8');}await receiveEmailDelivery(req.headers,raw);return json(res,200,{received:true});}
   if(method==='POST'&&route==='webhooks/purchase-email'){assertWebhook(req);await receiveWebhook(await body(req,route),{emailRequired:true});return json(res,200,{received:true});}
-  if(method==='POST'&&route==='webhooks/asaas'){assertWebhook(req);const event=await body(req,route);if(!await receiveSponsorshipWebhook(event))await receiveWebhook(event);return json(res,200,{received:true});}
+  if(method==='POST'&&route==='webhooks/asaas'){assertWebhook(req);const event=await body(req,route);if(!await moduleWebhook(event)&&!await receiveSponsorshipWebhook(event))await receiveWebhook(event);return json(res,200,{received:true});}
   if(method==='POST'&&route==='webhooks/maker-subscriptions'){assertWebhook(req);await subscriptionWebhook(await body(req,route));return json(res,200,{received:true});}
   if(method==='GET'&&route==='admin/makerworld-links'){await requireAdmin(req);return json(res,200,await makerworldLinksReport());}
   if(method==='GET'&&route==='club/maker-subscription')return json(res,200,await subscriptionDashboard(await requireClub(req)));
@@ -142,13 +143,18 @@ export default async function handler(req,res){
   if(method==='GET'&&route==='admin/asaas-status'){await requireAdmin(req);await rateLimit(req,'asaas-status',6,60_000);return json(res,200,await checkAsaasConnection(new URL('/api/webhooks/asaas',url.origin).href));}
   if(method==='GET'&&route==='locations'){const options=await geographyOptions(url.searchParams.get('country'),url.searchParams.get('state'));res.setHeader('Cache-Control','public, max-age=86400');return json(res,200,options);}
   if(method==='GET'&&route==='catalog'){const {data}=await getCatalog();res.setHeader('Cache-Control','public, max-age=0, s-maxage=30, stale-while-revalidate=60');return json(res,200,publicCatalog(data,new Date(),await readClickCounts()));}
+  if(method==='GET'&&route==='admin/chaveiros'){
+   await requireAdmin(req);
+   return json(res,200,{orders:await moduleReport()});
+  }
   if(method==='GET'&&route==='club/chaveiros'){
    const member=await requireClub(req);
-   return json(res,200,{enabled:await hasKeychainAccess(member)});
+   return json(res,200,await keychainAccess(member));
   }
   if(method==='GET'&&route==='club/chaveiros/moldes'){
-   if(!await hasKeychainAccess(await requireClub(req)))fail('Chaveiros em teste privado.',403);
-   return json(res,200,(await loadKeychains()).preview);
+   const access=await requireKeychain(await requireClub(req),TRIAL_SAINT);
+   const {preview}=await loadKeychains();
+   return json(res,200,access.full?preview:{glyphs:preview.glyphs,renders:{[TRIAL_SAINT]:preview.renders[TRIAL_SAINT]}});
   }
   if(method==='GET'&&route==='club/chaveiros/previa'){
    const image=await keychainImage(await requireClub(req));
@@ -235,9 +241,14 @@ export default async function handler(req,res){
    await requireAdmin(req);return json(res,200,await (route==='admin/reviews'?moderateReview:creatorReply)(input));
   }
   if(method==='POST'&&route==='admin/purchase-email-webhook'){await requireAdmin(req);await rateLimit(req,'configure-email-webhook',5,60_000);return json(res,200,await configurePurchaseEmailWebhook());}
+  if(method==='POST'&&['club/chaveiros/pagar','club/chaveiros/atualizar'].includes(route)){
+   const member=await requireClub(req);
+   await rateLimit(req,'keychain-payment',10,60_000,member.id);
+   return json(res,200,await keychainBilling(member,input,route.endsWith('/atualizar')));
+  }
   if(method==='POST'&&route==='club/chaveiros/3mf'){
    const member=await requireClub(req);
-   if(!await hasKeychainAccess(member))fail('Chaveiros em teste privado.',403);
+   await requireKeychain(member,input.saint);
    await rateLimit(req,'keychain-3mf',10,60_000,member.id);
    return await serveKeychain(member,input,res);
   }

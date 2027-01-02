@@ -9,10 +9,10 @@ import {xmlMesh,zip} from '../lib/three-mf-archive.mjs';
 // A download loads just the chosen saint after the route's pilot access check.
 const root='keychains/print-v2';
 // A versioned index keeps previews and printed text on the same glyph set.
-export const KEYCHAIN_LIBRARY=root+'/index-nonzero-1.json';
+export const KEYCHAIN_LIBRARY=root+'/index-nonzero-1-standard-plate.json';
 export function keychainMeshKey(id){
  if(!keychains.some(model=>model.id===id))throw Object.assign(Error('Santinho inválido.'),{status:400});
- return root+'/'+id+'.json';
+ return root+'/'+id+(id==='sao-jose-dormindo'?'-standard-plate':'')+'.json';
 }
 const unavailable=()=>Object.assign(Error('Moldes indisponíveis.'),{status:503});
 async function unpack(key){

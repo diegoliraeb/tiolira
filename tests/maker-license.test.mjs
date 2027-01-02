@@ -23,7 +23,7 @@ test('checkout, verification, replay, cancellation, refunds and access controls'
  const dir=await mkdtemp(join(tmpdir(),'tl-maker-test-')),old={...process.env},originalFetch=globalThis.fetch;
  for(const k of ['DATABASE_URL','POSTGRES_URL','VERCEL','BLOB_READ_WRITE_TOKEN'])delete process.env[k];
  Object.assign(process.env,{LOCAL_DATA_DIR:dir,ASAAS_ENVIRONMENT:'sandbox',ASAAS_API_KEY:'test-only',ASAAS_WEBHOOK_TOKEN:'test-token-with-at-least-thirty-two-characters',SITE_URL:'https://www.tiolira.com.br',ADMIN_SESSION_SECRET:'test-session-secret-with-at-least-32-characters'});
- const member={id:'member-a',name:'Test',email:'a@example.invalid'},other={id:'member-b',name:'Other',email:'b@example.invalid'},today=new Date().toISOString().slice(0,10);
+ const member={id:'member-a',name:'Test',email:'a@example.invalid'},other={id:'member-b',name:'Other',email:'b@example.invalid'},today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Maceio'});
  let checkouts=0,payments=[],remote={id:'sub_test',customer:'cus_test',value:49.9,cycle:'YEARLY',billingType:'CREDIT_CARD',status:'ACTIVE'},timeout=false;
  globalThis.fetch=async(url,options)=>{const u=new URL(url);let data;
  if(u.pathname==='/v3/checkouts'){checkouts++;const b=JSON.parse(options.body);assert.equal(b.items.length,1);assert.equal(b.items[0].value,49.9);assert.equal(b.items[0].quantity,1);assert.deepEqual(b.chargeTypes,['RECURRENT']);assert.equal(b.subscription.cycle,'YEARLY');assert.ok(b.callback.successUrl.endsWith('#assinatura'));if(timeout)throw Error('timeout after commit');data={id:'checkout_test_12345'};}

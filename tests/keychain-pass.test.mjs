@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {gzipSync} from 'node:zlib';
+import {Writable} from 'node:stream';
+import {makeSession} from '../server/auth.mjs';
+import handler from '../server/handler.mjs';
+import {readRecord,writeRecord,updateRecord} from '../server/store.mjs';
+import {KEYCHAIN_ACCESS} from '../server/keychains.mjs';
+import {KEYCHAIN_ORDERS,moduleReport} from '../server/keychain-payments.mjs';
+import {KEYCHAIN_LIBRARY,keychainMeshKey} from '../server/keychain-3mf.mjs';
+import {keychains} from '../lib/keychain-layout.mjs';
+import {yearAfter} from '../lib/maker-license.mjs';
+
+test('Independent keychain year, private rollout, free Francis, renewal and refund',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'keychain-orders-'));
+ const saved=process.env;
+ const token='x'.repeat(40);
+ process.env={LOCAL_DATA_DIR:dir,ADMIN_SESSION_SECRET:'private-session-secret-dummy-only-for-tests',
+  ASAAS_API_KEY:'test',ASAAS_WEBHOOK_TOKEN:token,ASAAS_ENVIRONMENT:'sandbox',SITE_URL:'https://example.invalid'};
+ t.after(async()=>{process.env=saved;await rm(dir,{recursive:true,force:true});});
+ const pilot={id:'test',name:'Pilot',email:'pilot@example.invalid',version:'pilot'};
+ const buyer={id:'buyer',name:'Test',email:'buyer@example.invalid',version:'member',cpfCnpj:'52998224725'};
+ const stranger={...buyer,id:'third',email:'third@example.invalid'};
+ const access={enabled:true,email:pilot.email,memberId:pilot.id};
+ await writeRecord('club-members.json',{members:[pilot,buyer,stranger]},null);
+ await writeRecord(KEYCHAIN_ACCESS,access,null);
+ const commercialKey='maker-license-purchases.json';
+ const grant={memberId:buyer.id,id:'commercial',provider:'asaas',environment:'sandbox',status:'paid',
+  startsAt:new Date(Date.now()-86400000).toISOString(),endsAt:new Date(Date.now()+10*86400000).toISOString()};
+ await writeRecord(commercialKey,{purchases:[grant]},null);
+ const zip=data=>({gzip:gzipSync(JSON.stringify(data)).toString('base64')});
+ const mesh={v:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],t:[[0,2,1],[0,1,3],[1,2,3],[0,3,2]]};
+ const renders=Object.fromEntries(keychains.map(m=>[m.id,'image']));
+ await writeRecord(KEYCHAIN_LIBRARY,zip({glyphFormat:'manrope-nonzero-1',renders,glyphs:{A:{d:'M0 0Z',w:.7,t:1,b:0,mesh}},settings:{}}),null);
+ for(const id of ['francisco','aparecida'])await writeRecord(keychainMeshKey(id),zip({parts:Array(4).fill(mesh)}),null);
+ async function call(member,path='',body,auth=token){
+  const cookie=member?'tiolira_club='+await makeSession(member.version,{memberId:member.id}):'';
+  const headers={},chunks=[];
+  const res=new Writable({write(chunk,enc,done){chunks.push(chunk);done();}});
+  res.statusCode=200;res.setHeader=(k,v)=>{headers[k]=v;};
+  const url=path.startsWith('/api/')?path:'/api/club/chaveiros'+path;
+  await handler({url,method:body?'POST':'GET',body,headers:{cookie,host:'localhost',origin:'http://localhost','asaas-access-token':auth}},res);
+  return {code:res.statusCode,data:headers['Content-Type']?.includes('json')?JSON.parse(Buffer.concat(chunks)):Buffer.concat(chunks)};
+ }
+ const buy={consent:true,priceCents:1290,billingType:'PIX'};
+ let payment,charges=0;
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  const {pathname}=new URL(url);
+  assert.match(url,/^https:\/\/api-sandbox.asaas.com\/v3\//);
+  if(pathname==='/v3/customers')return Response.json({data:[{id:'cus_test',externalReference:'tiolira:buyer',cpfCnpj:buyer.cpfCnpj}]});
+  if(pathname==='/v3/payments'&&init.method==='POST'){
+   const fields=JSON.parse(init.body);
+   assert.equal(fields.value,12.9);
+   assert.equal(fields.customer,'cus_test');
+   assert.equal(fields.subscription,undefined);
+   payment={...fields,id:'pay_'+(++charges),status:'PENDING',invoiceUrl:'https://www.asaas.com/i/test'};
+   return Response.json(payment);
+  }
+  if(pathname==='/v3/payments/'+payment.id)return Response.json(payment);
+  assert.fail(pathname);
+ });
+ assert.equal((await call(null,'/pagar',buy)).code,401);
+ assert.equal((await call(null,'/api/admin/chaveiros')).code,401);
+ for(const member of [pilot,buyer,stranger])assert.equal((await call(member,'/pagar',buy)).code,403);
+ assert.equal((await call(buyer,'/3mf',{saint:'francisco',blank:true})).code,403);
+ assert.deepEqual((await call(buyer)).data,{enabled:false});
+ assert.equal(charges,0);
+ await updateRecord(KEYCHAIN_ACCESS,d=>({...d,partnersEnabled:true}));
+ const trial=(await call(stranger)).data;
+ assert.equal(trial.commercial,false);
+ assert.equal(trial.full,false);
+ assert.equal((await call(stranger,'/pagar',{...buy,memberId:buyer.id,commercial:true})).code,403);
+ for(const member of [buyer,stranger]){
+  assert.deepEqual(Object.keys((await call(member,'/moldes')).data.renders),['francisco']);
+  assert.equal((await call(member,'/previa')).code,403);
+  assert.equal((await call(member,'/3mf',{saint:'francisco',name:'A'})).code,200);
+  assert.equal((await call(member,'/3mf',{saint:'francisco',blank:true})).code,200);
+  assert.equal((await call(member,'/3mf',{saint:'aparecida',blank:true,full:true})).code,403);
+ }
+ assert.equal((await call(buyer,'/pagar',{...buy,priceCents:1})).code,400);
+ assert.equal((await call(buyer,'/pagar',{...buy,consent:false})).code,400);
+ const orders=await Promise.all([call(buyer,'/pagar',buy),call(buyer,'/pagar',buy)]);
+ assert.ok(orders.every(r=>r.code===200&&!r.data.full));
+ assert.equal(charges,1);
+ assert.equal((await call(buyer)).data.term.pending.url,payment.invoiceUrl);
+ const event=auth=>call(null,'/api/webhooks/asaas',{id:'evt',event:'PAYMENT_CONFIRMED',payment:{...payment,status:'CONFIRMED'}},auth);
+ assert.equal((await event('fake')).code,401);
+ assert.equal((await event()).code,200);
+ assert.equal((await call(buyer)).data.full,false);
+ const paidAt=new Date(Date.now()-60000).toISOString();
+ payment={...payment,status:'CONFIRMED',confirmedDate:paidAt,value:1};
+ assert.equal((await event()).code,409);
+ payment.value=12.9;
+ assert.equal((await event()).code,200);
+ payment.confirmedDate=new Date().toISOString();
+ assert.equal((await event()).code,200);
+ const active=(await call(buyer)).data;
+ assert.equal(active.full,true);
+ assert.equal(active.term.validUntil,yearAfter(paidAt));
+ assert.equal((await call(buyer,'/pagar',buy)).code,409);
+ assert.equal(Object.keys((await call(buyer,'/moldes')).data.renders).length,keychains.length);
+ assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,200);
+ assert.equal((await call(stranger)).data.full,false);
+ assert.deepEqual((await readRecord(commercialKey)).data.purchases,[grant]);
+ await updateRecord(commercialKey,()=>({purchases:[]}));
+ assert.equal((await call(buyer,'/3mf',{saint:'aparecida',blank:true})).code,403);
+ assert.equal((await call(buyer)).data.term.validUntil,yearAfter(paidAt));
+ await updateRecord(commercialKey,()=>({purchases:[grant]}));
+ assert.equal((await call(buyer)).data.full,true);
+ await updateRecord(KEYCHAIN_ORDERS,d=>{d.orders[0].endsAt=new Date(Date.now()-1).toISOString();return d;});
+ assert.equal((await call(buyer)).data.full,false);
+ assert.equal((await moduleReport())[0].status,'expired');
+ assert.equal((await call(buyer,'/pagar',{...buy,billingType:'CREDIT_CARD'})).code,200);
+ assert.equal(charges,2);
+ payment.status='RECEIVED';payment.paymentDate=paidAt;
+ assert.equal((await call(buyer,'/atualizar',{})).data.full,true);
+ payment.status='REFUNDED';
+ assert.equal((await event()).code,200);
+ payment.status='RECEIVED';
+ assert.equal((await event()).code,200);
+ assert.equal((await call(buyer)).data.full,false);
+ assert.equal((await moduleReport())[0].status,'revoked');
+ assert.deepEqual((await readRecord(commercialKey)).data.purchases,[grant]);
+});
