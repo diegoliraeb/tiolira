@@ -24,6 +24,8 @@ export async function lookupTrace(input){
  const expected=sign(trace,record.secret);
  if(!timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(trace.hmac_sha256,'hex'))||record.trace.source_sha256!==trace.source_sha256)return {status:'invalid',message:'A assinatura do código não confere. Nenhum cadastro foi associado.'};
  const members=(await readRecord('club-members.json'))?.data?.members||[],current=members.find(m=>m.id===record.member.id);
+ const acceptedAt=record.acceptance?.acceptedAt;
  return {status:'found',code:trace.id,createdAt:record.createdAt,deliveryStatus:record.status,product:record.product,profile:record.profile,
+  acceptedAt:typeof acceptedAt==='string'&&Number.isFinite(Date.parse(acceptedAt))?acceptedAt:null,
   member:{...record.member,...(current?{name:current.name||record.member.name,email:current.email||record.member.email,whatsapp:current.whatsapp||current.phone||record.member.whatsapp}:{})}};
 }

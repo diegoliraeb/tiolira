@@ -2,6 +2,11 @@
 import {useRef,useState} from 'react';
 import {inspectLocal3mf} from '../lib/three-mf-trace.mjs';
 
+function TraceTime({value}){
+ if(!value)return 'Sem registro para esta cópia';
+ return <time dateTime={value}>{new Date(value).toLocaleString('pt-BR',{timeZone:'America/Maceio',dateStyle:'short',timeStyle:'medium'})} (Maceió)</time>;
+}
+
 export default function AdminDownloadTraces({preview}){
  const [busy,setBusy]=useState(false),[result,setResult]=useState(null),[message,setMessage]=useState(''),[filename,setFilename]=useState('');
  const sequence=useRef(0);
@@ -32,7 +37,8 @@ export default function AdminDownloadTraces({preview}){
    <dt>ID do cadastro</dt><dd>{result.member.id}</dd>
    <dt>Obra</dt><dd>{result.product.name}</dd>
    <dt>Perfil de impressão</dt><dd>{result.profile.name}</dd>
-   <dt>Emissão da cópia</dt><dd>{new Date(result.createdAt).toLocaleString('pt-BR',{timeZone:'America/Maceio'})} (Maceió)</dd>
+   <dt>Aceite dos termos</dt><dd><TraceTime value={result.acceptedAt}/></dd>
+   <dt>Emissão da cópia</dt><dd><TraceTime value={result.createdAt}/></dd>
    <dt>Entrega</dt><dd>{{prepared:'Cópia preparada; conclusão não confirmada',streamed:'Envio concluído pelo servidor',interrupted:'Envio interrompido ou conclusão não confirmada'}[result.deliveryStatus]||result.deliveryStatus}</dd>
    <dt>Código</dt><dd>{result.code}</dd>
   </dl></article>}

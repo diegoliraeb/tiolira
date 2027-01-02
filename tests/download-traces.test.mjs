@@ -41,7 +41,7 @@ test('unique private issuance, unchanged original/other parts, local browser ext
  for(const name of ['DATABASE_URL','POSTGRES_URL','VERCEL','BLOB_READ_WRITE_TOKEN'])delete process.env[name];
  process.env.LOCAL_DATA_DIR=dir;process.env.ADMIN_SESSION_SECRET='trace-test-long-secret-not-for-production';
  try{
-  const acceptance={version:'2026-11-23-v1',acceptedAt:new Date().toISOString(),lang:'pt'};
+  const acceptance={version:'2026-11-23-v1',acceptedAt:'2026-11-25T01:23:45.000Z',lang:'pt'};
   const input=zip(parts),before=createHash('sha256').update(input).digest('hex'),copy=await prepareTracedCopy({...args(input),acceptance});let output;
   assert.deepEqual((await readRecord('download-traces/'+copy.id+'.json')).data.acceptance,acceptance);
   try{output=await buffer(copy);assert.equal(output.length,copy.size);await copy.finish('streamed');}finally{await copy.cleanup();}
@@ -57,7 +57,9 @@ test('unique private issuance, unchanged original/other parts, local browser ext
   assert.equal(await inspectLocal3mf(new Blob([input])),null);
   // Bambu preserves the metadata but can drop the vendor namespace on Save As.
   assert.deepEqual(traceFromXml(Buffer.from(Buffer.from(marked).toString().replace(` xmlns:tiolira="${TRACE_NS}"`,''))),trace);
-  const second=await prepareTracedCopy(args(input));assert.notEqual(second.id,copy.id);second.stream.destroy();await second.cleanup();
+  const second=await prepareTracedCopy(args(input));assert.notEqual(second.id,copy.id);let legacyTrace;
+  try{legacyTrace=await inspectLocal3mf(new Blob([await buffer(second)]));}finally{await second.cleanup();}
+  assert.equal((await lookupTrace({trace:legacyTrace})).acceptedAt,null);
   const found=await lookupTrace({trace});assert.equal(found.status,'found');assert.deepEqual(found.member,member);assert.equal(found.deliveryStatus,'streamed');assert.ok(!JSON.stringify(found).includes('secret'));
   assert.equal((await lookupTrace({trace:{...trace,source_sha256:'0'.repeat(64)}})).status,'invalid');
   assert.equal((await lookupTrace({trace:{...trace,hmac_sha256:'0'.repeat(64)}})).status,'invalid');
@@ -66,7 +68,10 @@ test('unique private issuance, unchanged original/other parts, local browser ext
   const current={...member,email:'corrected@example.invalid'};await writeRecord('club-members.json',{members:[current]},null);assert.equal((await lookupTrace({trace})).member.email,current.email);
   await writeRecord('admin.json',{version:'v1'},null);const cookie='tiolira_admin='+await makeSession('v1');
   async function api({auth='',origin='http://localhost',input={trace}}={}){let status,body;await handler({method:'POST',url:'/api/admin/download-traces/inspect',headers:{host:'localhost',origin,cookie:auth},body:input,socket:{remoteAddress:'test'}},{setHeader(){},set statusCode(v){status=v;},end(v){body=JSON.parse(v);}});return {status,body};}
-  assert.equal((await api()).status,401);assert.equal((await api({auth:cookie,origin:'https://evil.invalid'})).status,403);assert.equal((await api({auth:cookie})).body.status,'found');
+  assert.equal((await api()).status,401);assert.equal((await api({auth:cookie,origin:'https://evil.invalid'})).status,403);const result=await api({auth:cookie,input:{trace,acceptedAt:'2000-01-01T00:00:00Z'}});
+  assert.equal(result.body.status,'found');
+  assert.equal(result.body.acceptedAt,acceptance.acceptedAt);
+  assert.equal((await api({auth:cookie,input:{trace:legacyTrace}})).body.acceptedAt,null);
   assert.equal((await api({auth:'tiolira_club='+await makeSession('v1',{memberId:member.id})})).status,401);
  }finally{for(const name of Object.keys(process.env))if(!(name in saved))delete process.env[name];Object.assign(process.env,saved);await rm(dir,{recursive:true,force:true});}
 });
