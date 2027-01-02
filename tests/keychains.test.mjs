@@ -100,6 +100,7 @@ test('Keychain previews are private and require both the pilot member and the cu
   assert.equal(acceptance.lang,'pt');
   assert.ok(Number.isFinite(Date.parse(acceptance.acceptedAt)));
   const record=await lookupTrace({trace});
+  assert.equal(record.acceptedAt,acceptance.acceptedAt);
   assert.equal(record.deliveryStatus,'streamed');
   assert.equal(record.member.id,pilot.id);
   assert.equal(record.product.id,'keychain-aparecida');
