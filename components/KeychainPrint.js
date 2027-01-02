@@ -11,10 +11,10 @@ const copy={
  fr:['Choisissez un saint','Prénom sur le socle','Télécharger le porte-clés 3MF','Génération du 3MF…','Entrez un prénom.','Raccourcissez le prénom pour garder les lettres lisibles.','Utilisez des lettres latines, des chiffres et une ponctuation simple.','Ouvrez le projet dans Bambu Studio, vérifiez les couleurs de l’AMS et découpez. Anneau métallique non inclus.','Lissage supérieur','Attendez une minute puis réessayez.','Échec de la génération. Vérifiez votre accès puis réessayez.']
 };
 const options={
- pt:['Sem nome','Cada arquivo contém um código de identificação vinculado à sua conta.'],
- en:['No name','Each file contains an identification code linked to your account.'],
- es:['Sin nombre','Cada archivo contiene un código de identificación vinculado a tu cuenta.'],
- fr:['Sans prénom','Chaque fichier contient un code d’identification lié à votre compte.']
+ pt:['Sem nome','Cada arquivo 3MF é de uso pessoal e pode ser rastreado até a sua conta. O modelo é protegido por direitos autorais. É proibido compartilhar, vender ou disponibilizar o arquivo a terceiros. O descumprimento pode resultar em medidas judiciais.'],
+ en:['No name','Each 3MF file is for your personal use and can be traced back to your account. The design is protected by copyright. You may not share, sell or make the file available to anyone else. Violations may result in legal action.'],
+ es:['Sin nombre','Cada archivo 3MF es de uso personal y puede rastrearse hasta tu cuenta. El modelo está protegido por derechos de autor. Está prohibido compartir, vender o poner el archivo a disposición de terceros. El incumplimiento puede dar lugar a acciones judiciales.'],
+ fr:['Sans prénom','Chaque fichier 3MF est réservé à votre usage personnel et peut être relié à votre compte grâce à son code de traçabilité. Le modèle est protégé par le droit d’auteur. Il est interdit de partager, de vendre ou de mettre le fichier à la disposition de tiers. Toute infraction peut entraîner des poursuites judiciaires.']
 };
 const lengthHints={
  pt:'Até 10 caracteres, contando espaços.',
