@@ -50,7 +50,7 @@
 @media(max-width:600px){.back{scroll-margin-top:14px}.picker input{scroll-margin-top:25vh}}
 .nameLine{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .nameLine label:last-child{cursor:pointer;font-size:13px}
-.nameLine input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--olive)}
+.nameLine input[type=checkbox],.terms input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--olive)}
 .print input:disabled{background:#eae6dd;cursor:not-allowed}
 .counter[hidden]{display:none}
 .render strong{font-size:15px;text-align:center;color:var(--ink)}
@@ -81,3 +81,9 @@
 .offer label{display:flex;gap:10px;align-items:center;cursor:pointer;border:1px solid #dcd4b8;border-radius:10px;padding:10px 14px}
 .offer label:has(input:checked){background:#f3f5ec;border-color:var(--olive)}
 .offer label input{margin:0;accent-color:var(--olive);width:17px;height:17px}
+
+.terms{display:grid;gap:12px;padding:15px;border:1px solid #dcd4b8;border-radius:12px;background:#fffdf6}
+.controls .terms small{color:#544e44;font-size:13px}
+.controls .terms label{align-items:flex-start;line-height:1.45;cursor:pointer}
+.terms input[type=checkbox]{flex:none;margin-top:1px}
+.terms:has(input:checked){border-color:var(--olive);background:#f3f5ec}

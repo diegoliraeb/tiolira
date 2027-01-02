@@ -12,6 +12,7 @@ import {KEYCHAIN_ACCESS} from '../server/keychains.mjs';
 import {KEYCHAIN_ORDERS,moduleReport} from '../server/keychain-payments.mjs';
 import {KEYCHAIN_LIBRARY,keychainMeshKey} from '../server/keychain-3mf.mjs';
 import {keychains} from '../lib/keychain-layout.mjs';
+import {KEYCHAIN_CONSENT_VERSION} from '../lib/download-consent.mjs';
 import {yearAfter} from '../lib/maker-license.mjs';
 
 test('Independent keychain year, private rollout, free Francis, renewal and refund',async t=>{
@@ -45,6 +46,7 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
   await handler({url,method:body?'POST':'GET',body,headers:{cookie,host:'localhost',origin:'http://localhost','asaas-access-token':auth}},res);
   return {code:res.statusCode,data:headers['Content-Type']?.includes('json')?JSON.parse(Buffer.concat(chunks)):Buffer.concat(chunks)};
  }
+ const terms={accepted:true,version:KEYCHAIN_CONSENT_VERSION,lang:'pt'};
  const buy={consent:true,priceCents:1290,billingType:'PIX'};
  let payment,charges=0;
  t.mock.method(globalThis,'fetch',async(url,init)=>{
@@ -65,7 +67,7 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.equal((await call(null,'/pagar',buy)).code,401);
  assert.equal((await call(null,'/api/admin/chaveiros')).code,401);
  for(const member of [pilot,buyer,stranger])assert.equal((await call(member,'/pagar',buy)).code,403);
- assert.equal((await call(buyer,'/3mf',{saint:'francisco',blank:true})).code,403);
+ assert.equal((await call(buyer,'/3mf',{...terms,saint:'francisco',blank:true})).code,403);
  assert.deepEqual((await call(buyer)).data,{enabled:false});
  assert.equal(charges,0);
  await updateRecord(KEYCHAIN_ACCESS,d=>({...d,partnersEnabled:true}));
@@ -79,18 +81,19 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
   assert.equal(preview.glyphs.A.d,'M0 0Z');
   assert.equal(preview.glyphs.A.mesh,undefined);
   assert.deepEqual(Object.keys(preview).sort(),['glyphs','renders']);
-  assert.equal((await call(member,'/3mf',{saint:'aparecida',name:'A'})).code,403);
+  assert.equal((await call(member,'/3mf',{...terms,saint:'aparecida',name:'A'})).code,403);
   assert.equal((await call(member,'/previa')).code,403);
-  assert.equal((await call(member,'/3mf',{saint:'francisco',name:'A'})).code,200);
-  assert.equal((await call(member,'/3mf',{saint:'francisco',blank:true})).code,200);
-  assert.equal((await call(member,'/3mf',{saint:'aparecida',blank:true,full:true})).code,403);
+  assert.equal((await call(member,'/3mf',{saint:'francisco',blank:true})).code,400);
+  assert.equal((await call(member,'/3mf',{...terms,saint:'francisco',name:'A'})).code,200);
+  assert.equal((await call(member,'/3mf',{...terms,saint:'francisco',blank:true})).code,200);
+  assert.equal((await call(member,'/3mf',{...terms,saint:'aparecida',blank:true,full:true})).code,403);
  }
  assert.equal((await call(buyer,'/pagar',{...buy,priceCents:1})).code,400);
  assert.equal((await call(buyer,'/pagar',{...buy,consent:false})).code,400);
  const orders=await Promise.all([call(buyer,'/pagar',buy),call(buyer,'/pagar',buy)]);
  assert.ok(orders.every(r=>r.code===200&&!r.data.full));
  assert.equal(charges,1);
- assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,403);
+ assert.equal((await call(buyer,'/3mf',{...terms,saint:'aparecida',name:'A'})).code,403);
  assert.equal((await call(buyer)).data.term.pending.url,payment.invoiceUrl);
  const event=auth=>call(null,'/api/webhooks/asaas',{id:'evt',event:'PAYMENT_CONFIRMED',payment:{...payment,status:'CONFIRMED'}},auth);
  assert.equal((await event('fake')).code,401);
@@ -108,11 +111,12 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.equal(active.term.validUntil,yearAfter(paidAt));
  assert.equal((await call(buyer,'/pagar',buy)).code,409);
  assert.equal(Object.keys((await call(buyer,'/moldes')).data.renders).length,keychains.length);
- assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,200);
+ assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,400);
+ assert.equal((await call(buyer,'/3mf',{...terms,saint:'aparecida',name:'A'})).code,200);
  assert.equal((await call(stranger)).data.full,false);
  assert.deepEqual((await readRecord(commercialKey)).data.purchases,[grant]);
  await updateRecord(commercialKey,()=>({purchases:[]}));
- assert.equal((await call(buyer,'/3mf',{saint:'aparecida',blank:true})).code,403);
+ assert.equal((await call(buyer,'/3mf',{...terms,saint:'aparecida',blank:true})).code,403);
  assert.equal((await call(buyer)).data.term.validUntil,yearAfter(paidAt));
  await updateRecord(commercialKey,()=>({purchases:[grant]}));
  assert.equal((await call(buyer)).data.full,true);
@@ -129,7 +133,7 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.equal((await event()).code,200);
  assert.equal((await call(buyer)).data.full,false);
  assert.equal((await moduleReport())[0].status,'revoked');
- assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,403);
- assert.equal((await call(buyer,'/3mf',{saint:'francisco',name:'A'})).code,200);
+ assert.equal((await call(buyer,'/3mf',{...terms,saint:'aparecida',name:'A'})).code,403);
+ assert.equal((await call(buyer,'/3mf',{...terms,saint:'francisco',name:'A'})).code,200);
  assert.deepEqual((await readRecord(commercialKey)).data.purchases,[grant]);
 });

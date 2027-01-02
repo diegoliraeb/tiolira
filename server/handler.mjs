@@ -28,7 +28,7 @@ import {adminCollectionAccess,saveCollectionAccess,saveProductAccess} from './co
 import {runProductUpdateEmails} from './product-update-email.mjs';
 import {appendCatalogNotifications,partnerNotifications,markPartnerNotificationsRead} from './partner-notifications.mjs';
 import {runPurchaseEmailResends} from './purchase-email-resends.mjs';
-import {handleDownloadConsent} from './download-consent.mjs';
+import {handleDownloadConsent,keychainAcceptance} from './download-consent.mjs';
 import {lookupTrace} from './download-traces.mjs';
 import {resolveProductFile} from '../lib/print-profiles.mjs';
 import {costSheetReport,costSheetPdf} from './cost-sheet-pdf.mjs';
@@ -250,8 +250,9 @@ export default async function handler(req,res){
   if(method==='POST'&&route==='club/chaveiros/3mf'){
    const member=await requireClub(req);
    await requireKeychain(member,input.saint);
+   const acceptance=keychainAcceptance(input);
    await rateLimit(req,'keychain-3mf',10,60_000,member.id);
-   return await serveKeychain(member,input,res);
+   return await serveKeychain(member,input,res,acceptance);
   }
   if(method==='POST'&&route==='club/plaquinha-expositor'){
    const member=await requireClub(req);
