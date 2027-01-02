@@ -72,7 +72,8 @@ test('Keychain previews are private and require both the pilot member and the cu
  const preview=(await call(pilot,'/moldes')).data;
  assert.equal(preview.glyphs['Á'].mesh,undefined);
  assert.equal(preview.renders.jesus,'test');
- assert.equal(Object.keys(preview.renders).length,38);
+ assert.equal(Object.keys(preview.renders).length,keychains.length);
+ assert.equal(preview.renders['sao-tarcisio'],'test');
  assert.equal((await call(pilot,'/3mf',{...consent,saint:'dores',blank:true})).statusCode,503);
  assert.throws(()=>keychainMeshKey('../index'),{status:400});
  for(const patch of [{name:'Á'.repeat(11)},{name:'<img>'},{name:''},{saint:'other'},{name:123}]){
@@ -148,8 +149,8 @@ test('The name plate limits characters and physical width without truncating nam
  }
 });
 
-test('All 38 keychains have four AMS colors, localized labels and a full preview',()=>{
- assert.equal(new Set(keychains.map(m=>m.id)).size,38);
+test('All 39 keychains have four AMS colors, localized labels and a full preview',()=>{
+ assert.equal(new Set(keychains.map(m=>m.id)).size,39);
  for(const model of keychains){
   assert.equal(new Set(model.colors).size,4);
   assert.ok(model.colors[model.ink]);
