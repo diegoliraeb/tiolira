@@ -92,7 +92,7 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
    <svg viewBox={[left,top,width,height].join(' ')} role="img" aria-label={(labels[model.id]||model.label)+' · '+(blank?withoutName:name)}>
     <image x={left} y={top} width={width} height={height} preserveAspectRatio="none" href={imageUrl(renders[model.id])}/>
     <g transform="scale(1 -1)" fill={model.colors[model.ink]}>
-     {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="evenodd" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
+     {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="nonzero" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
     </g>
    </svg>
    <strong>{labels[model.id]||model.label}</strong>

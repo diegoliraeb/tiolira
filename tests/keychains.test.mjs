@@ -62,7 +62,11 @@ test('Keychain previews are private and require both the pilot member and the cu
  for(const {id} of keychains)library.renders[id]='test';
  const solid={gzip:gzipSync(JSON.stringify({parts:Array(4).fill(mesh)})).toString('base64')};
  await writeRecord(keychainMeshKey('aparecida'),solid,null);
- await writeRecord(KEYCHAIN_LIBRARY,{gzip:gzipSync(JSON.stringify(library)).toString('base64')},null);
+ const storeIndex=previous=>writeRecord(KEYCHAIN_LIBRARY,{gzip:gzipSync(JSON.stringify(library)).toString('base64')},previous);
+ const legacy=await storeIndex(null);
+ assert.equal((await call(pilot,'/moldes')).statusCode,503);
+ library.glyphFormat='manrope-nonzero-1';
+ await storeIndex(legacy);
  const preview=(await call(pilot,'/moldes')).data;
  assert.equal(preview.glyphs['Á'].mesh,undefined);
  assert.equal(preview.renders.jesus,'test');
