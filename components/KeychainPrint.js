@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {keychains,keychainLayout,keychainView,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
-import SaintPicker from './SaintPicker';
+import {keychains,TRIAL_SAINT,keychainLayout,keychainView,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
+import SaintPicker,{LockIcon} from './SaintPicker';
 import styles from './Keychains.module.css';
 
 const copy={
@@ -24,11 +24,18 @@ const lengthHints={
 };
 const imageUrl=render=>'data:image/webp;base64,'+render;
 
-export default function KeychainPrint({lang,labels,messages,name,setName,trial}){
+const trialCopy={
+ pt:['Download bloqueado','Grátis','Liberar módulo','Você pode personalizar este modelo. Para baixar o 3MF, libere o módulo completo.'],
+ en:['Download locked','Free','Unlock module','Personalize this model for free. Unlock the full module to download its 3MF.'],
+ es:['Descarga bloqueada','Gratis','Desbloquear módulo','Personaliza este modelo gratis. Desbloquea el módulo completo para descargar el 3MF.'],
+ fr:['Téléchargement verrouillé','Gratuit','Débloquer le module','Personnalisez ce modèle gratuitement. Débloquez le module complet pour télécharger le 3MF.']
+};
+export default function KeychainPrint({lang,labels,messages,name,setName,trial,annual,showOffer}){
+ const [lockedText,freeText,unlock,lockedHint]=trialCopy[lang]||trialCopy.pt;
  const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
  const [blank,setBlank]=useState(false);
  const [withoutName,traceNotice]=options[lang]||options.pt;
- const [index,select]=useState(()=>trial?keychains.findIndex(m=>m.id==='francisco'):0);
+ const [index,select]=useState(()=>trial?keychains.findIndex(m=>m.id===TRIAL_SAINT):0);
  const [data,setData]=useState(null);
  const [attempt,retry]=useState(0);
  const [busy,setBusy]=useState(false);
@@ -45,13 +52,14 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial})
  if(!data)return <p role="alert">{messages.error} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{messages.retry}</button></p>;
  const {glyphs,renders}=data;
  const model=keychains[index];
+ const locked=trial&&model.id!==TRIAL_SAINT;
  const [left,top,width,height]=keychainView(model);
  const layout=blank?{}:keychainLayout(model,name,glyphs);
  const hint=(lengthHints[lang]||lengthHints.pt).replace('10',String(MAX_NAME_LENGTH));
  const count=normalizeName(name).length;
  async function save(event){
   event.preventDefault();
-  if(busy||layout.error)return;
+  if(locked||busy||layout.error)return;
   setBusy(true);setNotice('');
   try{
    const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({saint:model.id,blank,name:blank?undefined:name})});
@@ -67,11 +75,9 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial})
  }
  return <div className={styles.print}>
   <form onSubmit={save} className={styles.controls}>
-   {trial?<strong>{labels[model.id]||model.label}</strong>:<>
    <label htmlFor="saint">{choose}</label>
-   <SaintPicker labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
+   <SaintPicker trial={trial} lockedText={lockedText} freeText={freeText} labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
     onSelect={i=>{select(i);setNotice('')}}/>
-   </>}
    <div className={styles.nameLine}>
     <label htmlFor="saint-name">{label}</label>
     <label><input type="checkbox" checked={blank} disabled={busy} onChange={e=>{setBlank(e.target.checked);setNotice('')}}/>{withoutName}</label>
@@ -86,9 +92,16 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial})
     <div className={styles.colors}>AMS {model.colors.map(color=><span key={color} style={{backgroundColor:color}} title={color}/>)}</div>
     <small>Bambu Lab A1 · Ø 0,4 mm · PLA<br/>PEI · 0,20 mm · {finish}</small>
    </div>
-   <button type="submit" disabled={busy||!!layout.error} className={styles.primary}>{busy?wait:download}</button>
-   <small>{traceNotice}</small>
-   <small>{help}</small>
+   {locked?<div className={styles.unlock} aria-live="polite">
+    <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={showOffer}>
+     <LockIcon/> {unlock} · {annual}
+    </button>
+    <small>{lockedHint}</small>
+   </div>:<>
+    <button type="submit" disabled={busy||!!layout.error} className={styles.primary}>{busy?wait:download}</button>
+    <small>{traceNotice}</small>
+    <small>{help}</small>
+   </>}
   </form>
   <div className={styles.render}>
    <svg viewBox={[left,top,width,height].join(' ')} role="img" aria-label={(labels[model.id]||model.label)+' · '+(blank?withoutName:name)}>

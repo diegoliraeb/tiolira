@@ -1,10 +1,11 @@
+import {TRIAL_SAINT} from '../lib/keychain-layout.mjs';
 import {readRecord} from './store.mjs';
 import {subscriptionDashboard} from './maker-subscriptions.mjs';
 import {moduleTerm,createModuleOrder,refreshModuleOrder,MODULE_PRICE} from './keychain-payments.mjs';
 
 export const KEYCHAIN_ACCESS='keychains/pilot.json';
 export const KEYCHAIN_IMAGE='keychains/click-sanctis-v1.json';
-export const TRIAL_SAINT='francisco';
+
 const deny=()=>{throw Object.assign(Error('Acesso ao módulo indisponível.'),{status:403});};
 
 export async function keychainAccess(member){

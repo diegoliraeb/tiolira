@@ -38,7 +38,7 @@
 .print input[aria-invalid=true]+.counter{color:#912f15}
 .picker{position:relative;min-width:0}
 .picker input{padding-right:40px;text-overflow:ellipsis}
-.picker svg{pointer-events:none;position:absolute;top:14px;right:14px;width:20px;color:var(--olive)}
+.picker>svg{pointer-events:none;position:absolute;top:14px;right:14px;width:20px;color:var(--olive)}
 .results{position:absolute;inset:calc(100% - 2px) 0 auto;z-index:5;border:1px solid #d4c8ae;border-radius:12px;background:white;box-shadow:0 10px 24px #35240322;overflow:hidden}
 .results ul{margin:0;padding:0;list-style:none;max-height:min(260px,36vh);overflow:auto;overscroll-behavior:contain}
 .results li,.results p{margin:0;display:flex;align-items:center;gap:12px;font-size:15px;padding:7px 14px}
@@ -64,3 +64,20 @@
 .pass button:disabled{cursor:default;opacity:.55}
 .pass [role=alert]{width:100%;color:#912f15}
 @container(max-width:620px){.pass>div{width:100%}.pass{padding:16px}}
+
+.results li[aria-selected=true]{font-weight:700}
+.lock,.free{display:inline-flex;flex:none;align-items:center;justify-content:center}
+.lock{color:#856130;background:#faf1dd;width:28px;height:28px;border-radius:50%}
+.free{background:#e9efdf;color:#3f5929;font-size:12px;font-weight:700;padding:5px 9px;border-radius:18px}
+.unlock{display:grid;gap:10px}
+.unlock button{display:flex;align-items:center;justify-content:center;gap:8px}
+.unlock svg{flex:none}
+.offer{border:0;border-radius:20px;padding:0;width:min(440px,92vw);max-height:88dvh;margin:auto;background:#fffdf7;color:var(--ink);box-shadow:0 16px 60px #15140238}
+.offer::backdrop{background:#24231690}
+.offer .pass{display:grid;gap:16px;margin:0;padding:24px;background:transparent;border:0}
+.offer h3{margin:0;font-size:22px;letter-spacing:-.03em}
+.offer .pass>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.offer .pass .close{padding:6px 10px;background:#f2ecdf;color:var(--ink);font-size:20px;line-height:1}
+.offer label{display:flex;gap:10px;align-items:center;cursor:pointer;border:1px solid #dcd4b8;border-radius:10px;padding:10px 14px}
+.offer label:has(input:checked){background:#f3f5ec;border-color:var(--olive)}
+.offer label input{margin:0;accent-color:var(--olive);width:17px;height:17px}
