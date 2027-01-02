@@ -9,9 +9,9 @@ import {xmlMesh,zip} from '../lib/three-mf-archive.mjs';
 // A download loads just the chosen saint after the route's pilot access check.
 const root='keychains/print-v2';
 // A versioned index keeps previews and printed text on the same glyph set.
-export const KEYCHAIN_LIBRARY=root+'/index-nonzero-1-standard-plate.json';
+export const KEYCHAIN_LIBRARY=root+'/index-nonzero-1-standard-plate-tarcisio.json';
 const outlineRoot=root+'/outline-v1';
-export const KEYCHAIN_OUTLINES=outlineRoot+'/index.json';
+export const KEYCHAIN_OUTLINES=outlineRoot+'/index-tarcisio.json';
 export function keychainMeshKey(id,outline=false){
  if(!keychains.some(model=>model.id===id))throw Object.assign(Error('Santinho inválido.'),{status:400});
  if(outline)return outlineRoot+'/'+id+'.json';
