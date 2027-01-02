@@ -53,7 +53,7 @@ import {readClickCounts,recordProductClick} from './product-clicks.mjs';
 import { randomUUID } from 'node:crypto';
 import { put } from '@vercel/blob';
 import { configured, getCatalog, readRecord, writeRecord, updateRecord, Conflict } from './store.mjs';
-import {loadKeychains,serveKeychain} from './keychain-3mf.mjs';
+import {loadKeychains,loadKeychainOutlines,serveKeychain} from './keychain-3mf.mjs';
 import {moduleReport,moduleWebhook} from './keychain-payments.mjs';
 import {keychainAccess,keychainBilling,requireKeychain,keychainImage} from './keychains.mjs';
 import {buildPlaquinha3mf} from '../lib/plaquinha-3mf.mjs';
@@ -155,7 +155,7 @@ export default async function handler(req,res){
    const access=await keychainAccess(await requireClub(req));
    if(!access.enabled)fail('Acesso ao módulo indisponível.',403);
    // All previews are editable. Solids stay server-side behind the per-saint download check.
-   return json(res,200,(await loadKeychains()).preview);
+   return json(res,200,url.searchParams.get('formato')==='contorno'?await loadKeychainOutlines():(await loadKeychains()).preview);
   }
   if(method==='GET'&&route==='club/chaveiros/previa'){
    const image=await keychainImage(await requireClub(req));
