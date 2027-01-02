@@ -1,3 +1,4 @@
+import {keychainCourtesyUntil} from './keychain-grants.mjs';
 import {TRIAL_SAINT} from '../lib/keychain-layout.mjs';
 import {readRecord} from './store.mjs';
 import {subscriptionDashboard} from './maker-subscriptions.mjs';
@@ -15,8 +16,10 @@ export async function keychainAccess(member){
   return {enabled:true,pilot:true,full:true,priceCents:MODULE_PRICE};
  // The existing pilot flag never opens either the trial or checkout to partners.
  if(!member?.id||config?.partnersEnabled!==true)return {enabled:false};
- const [commercial,term]=await Promise.all([subscriptionDashboard(member),moduleTerm(member)]);
- return {enabled:true,pilot:false,commercial:!!commercial.active,full:!!commercial.active&&term.active,
+ const [commercial,term,courtesyUntil]=await Promise.all([
+  subscriptionDashboard(member),moduleTerm(member),keychainCourtesyUntil(member.id)
+ ]);
+ return {enabled:true,pilot:false,commercial:!!commercial.active,full:!!courtesyUntil||(!!commercial.active&&term.active),courtesyUntil,
   priceCents:MODULE_PRICE,term};
 }
 
@@ -31,7 +34,7 @@ export async function keychainBilling(member,input,refresh){
  if(!access.enabled||access.pilot)deny();
  if(refresh)await refreshModuleOrder(member);
  else{
-  if(!access.commercial)deny();
+  if(!access.commercial||access.courtesyUntil)deny();
   await createModuleOrder(member,input);
  }
  return keychainAccess(member);

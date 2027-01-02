@@ -1,3 +1,5 @@
+import {adminKeychainGrants} from './keychain-grants.mjs';
+import {moduleTerm} from './keychain-payments.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {getCatalog,readRecord,writeRecord,Conflict} from './store.mjs';
@@ -38,7 +40,8 @@ export async function adminCollectionAccess({query='',memberId=''}={}){
  if(memberId&&!member)fail('Parceiro não encontrado.',404);
  const collections=data.collections.filter(c=>c.published&&!c.comingSoon).map(c=>({id:c.id,name:c.name,free:c.free,productCount:data.products.filter(p=>p.collection===c.id&&productEligible(p,data)).length})).filter(c=>c.productCount>0);
  const products=data.products.filter(p=>p.access==='paid'&&productEligible(p,data)).map(p=>({id:p.id,name:p.name,collectionName:data.collections.find(c=>c.id===p.collection)?.name||p.collection})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
- return {members:matches.slice(0,50).map(memberView),total:matches.length,member:member?memberView(member):null,collections,products,grants:member?(record?.data?.grants||[]).filter(g=>g.memberId===member.id).map(g=>({...g,collectionName:data.collections.find(c=>c.id===g.collectionId)?.name||g.collectionId})).sort((a,b)=>b.grantedAt.localeCompare(a.grantedAt)):[],revision:record?.etag||null,productGrants:member?(productRecord?.data?.grants||[]).filter(g=>g.memberId===member.id).map(g=>({...g,productName:data.products.find(p=>p.id===g.productId)?.name||g.productId})).sort((a,b)=>b.grantedAt.localeCompare(a.grantedAt)):[],productRevision:productRecord?.etag||null};
+ const [courtesies,term]=member?await Promise.all([adminKeychainGrants(member.id),moduleTerm(member)]):[{},null];
+ return {...courtesies,keychainPaidUntil:term?.active?term.validUntil:null,keychainPending:!!term?.pending,members:matches.slice(0,50).map(memberView),total:matches.length,member:member?memberView(member):null,collections,products,grants:member?(record?.data?.grants||[]).filter(g=>g.memberId===member.id).map(g=>({...g,collectionName:data.collections.find(c=>c.id===g.collectionId)?.name||g.collectionId})).sort((a,b)=>b.grantedAt.localeCompare(a.grantedAt)):[],revision:record?.etag||null,productGrants:member?(productRecord?.data?.grants||[]).filter(g=>g.memberId===member.id).map(g=>({...g,productName:data.products.find(p=>p.id===g.productId)?.name||g.productId})).sort((a,b)=>b.grantedAt.localeCompare(a.grantedAt)):[],productRevision:productRecord?.etag||null};
 }
 
 export async function saveProductAccess(admin,input){
