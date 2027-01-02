@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import styles from './Keychains.module.css';
 
 const copy={
@@ -50,6 +50,35 @@ export default function KeychainPass({access,onChange,lang,offer,annual,showOffe
  const [method,setMethod]=useState('PIX');
  const price=new Intl.NumberFormat(lang==='pt'?'pt-BR':lang,{style:'currency',currency:'BRL'}).format(priceCents/100);
  const date=term?.validUntil&&new Date(term.validUntil).toLocaleDateString(lang==='pt'?'pt-BR':lang,{timeZone:'America/Maceio'});
+ // Read the site's webhook result without creating a charge or polling Asaas.
+ useEffect(()=>{
+  if(pilot||busy||!term?.pending)return;
+  const controller=new AbortController();
+  let checking=false;
+  async function check(){
+   if(document.hidden||checking)return;
+   checking=true;
+   try{
+    const res=await fetch('/api/club/chaveiros',{cache:'no-store',signal:controller.signal});
+    if(!res.ok)return;
+    const next=await res.json();
+    if(!controller.signal.aborted&&next.enabled&&(!next.term?.pending||next.full))onChange(next);
+   }catch{
+    // Manual verification remains available if the network fails.
+   }finally{checking=false;}
+  }
+  const timer=setInterval(check,15000);
+  const stop=setTimeout(()=>clearInterval(timer),300000);
+  window.addEventListener('focus',check);
+  document.addEventListener('visibilitychange',check);
+  return ()=>{
+   controller.abort();
+   clearTimeout(stop);
+   clearInterval(timer);
+   window.removeEventListener('focus',check);
+   document.removeEventListener('visibilitychange',check);
+  };
+ },[pilot,busy,term?.pending,onChange]);
  async function request(refresh){
   if(pilot||busy)return;
   setBusy(true);setError(false);

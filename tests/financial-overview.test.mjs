@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {financeDay,financeRange,financeLedger,buildFinancialOverview} from '../lib/financial-overview.mjs';
 import {readRecord,writeRecord} from '../server/store.mjs';
 import {makeSession} from '../server/auth.mjs';
+import {KEYCHAIN_ORDERS} from '../server/keychain-payments.mjs';
 import handler from '../server/handler.mjs';
 const envs={asaas:'production',paypal:'production'},now=Date.parse('2026-11-24T15:00:00Z');
 const paid=(id,extra={})=>({id,paymentId:id,provider:'asaas',environment:'production',status:'paid',currency:'BRL',totalCents:4990,paidAt:'2026-11-24T12:00:00Z',...extra});
@@ -44,13 +45,43 @@ test('paid creation supports join daily and monthly revenue once, while pending 
  assert.equal(monthly.summary.sponsorshipsCents,4000);assert.equal(monthly.series.find(row=>row.key==='2026-11').totalCents,5000);
  assert.equal(buildFinancialOverview(records,envs,{currency:'USD'},now).summary.sponsorshipsCents,0);
 });
+test('keychain annual payments are a subset of subscriptions, dated in Maceio and counted once',()=>{
+ const order=(id,extra)=>paid(id,{totalCents:1290,...extra});
+ const historical=order('pix',{paidAt:null,startsAt:'2026-11-24T02:58:00Z'});
+ const records={purchases:{purchases:[paid('commercial')]},keychains:{orders:[
+  historical,{...historical},order('renewal',{startsAt:'2027-11-24'}),
+  order('earlier',{paidAt:'2026-11-17'}),order('pending',{status:'pending'}),
+  order('test',{environment:'sandbox'}),order('refund'),order('refund',{status:'revoked'}),
+  order('no-id',{paymentId:null}),order('undated',{paidAt:null})
+ ]}};
+ const daily=buildFinancialOverview(records,envs,{count:7},now);
+ assert.equal(daily.series.at(-2).keychainsCents,1290);
+ assert.equal(daily.series.at(-1).keychainsCents,1290);
+ assert.equal(daily.series.at(-1).subscriptionsCents,6280);
+ assert.equal(daily.previous.keychainsCents,1290);
+ assert.equal(daily.summary.keychainsCents,2580);
+ assert.equal(daily.summary.keychainsCount,2);
+ assert.equal(daily.summary.subscriptionsCount,3);
+ assert.equal(daily.summary.subscriptionsCents,7570);
+ assert.equal(daily.summary.totalCents,7570);
+ const monthly=buildFinancialOverview(records,envs,{mode:'month',count:6},now);
+ assert.equal(monthly.series.at(-1).keychainsCents,3870);
+ assert.equal(monthly.summary.totalCents,8860);
+ assert.equal(buildFinancialOverview(records,envs,{currency:'USD'},now).summary.totalCents,0);
+});
 test('admin-only report is no-store, aggregate-only and read-only',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'tiolira-finance-')),keys=['DATABASE_URL','POSTGRES_URL','VERCEL','BLOB_READ_WRITE_TOKEN','LOCAL_DATA_DIR','ASAAS_ENVIRONMENT','PAYPAL_ENVIRONMENT','ADMIN_SESSION_SECRET'],saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));for(const k of keys)delete process.env[k];Object.assign(process.env,{LOCAL_DATA_DIR:dir,ASAAS_ENVIRONMENT:'production',PAYPAL_ENVIRONMENT:'production',ADMIN_SESSION_SECRET:'finance-test-only-secret-at-least-32-characters'});
  const admin={version:randomUUID()},member={id:randomUUID(),version:randomUUID(),email:'private@example.invalid'},commerce={orders:[paid('real',{paidAt:new Date().toISOString(),memberEmail:member.email})],downloads:{},recentDownloads:[]},sponsorship={contributions:[{paymentId:'pay_support',status:'paid',amountCents:1500,paidAt:new Date().toISOString(),environment:'production',email:member.email}]};
  const call=async(query='',cookie='')=>{const out={headers:{}};await handler({method:'GET',url:'/api/admin/financial-overview'+query,headers:{host:'localhost',origin:'http://localhost',cookie},socket:{remoteAddress:'finance-test'}},{setHeader(k,v){out.headers[k]=v},set statusCode(s){out.status=s},end(v){out.body=JSON.parse(v)}});return out;};
  try{await writeRecord('admin.json',admin,null);await writeRecord('club-members.json',{members:[member]},null);await writeRecord('commerce.json',commerce,null);await writeRecord('click-sanctis-sponsorship.json',sponsorship,null);
+  const keychains={orders:[paid('pay_module',{totalCents:1290,paidAt:null,startsAt:new Date().toISOString(),email:member.email})]};
+  await writeRecord(KEYCHAIN_ORDERS,keychains,null);
   const cookie=`tiolira_admin=${await makeSession(admin.version)}`,memberCookie=`tiolira_club=${await makeSession(member.version,{memberId:member.id})}`;
   assert.equal((await call()).status,401);assert.equal((await call('',memberCookie)).status,401);assert.equal((await call('?count=999',cookie)).status,400);
-  const response=await call('',cookie);assert.equal(response.status,200);assert.equal(response.headers['Cache-Control'],'private, no-store');assert.equal(response.body.summary.piecesCents,4990);assert.equal(response.body.summary.sponsorshipsCents,1500);assert.equal(response.body.summary.totalCents,6490);assert.equal(JSON.stringify(response.body).includes(member.email),false);assert.deepEqual((await readRecord('commerce.json')).data,commerce);assert.deepEqual((await readRecord('click-sanctis-sponsorship.json')).data,sponsorship);assert.equal(await readRecord('maker-license-purchases.json'),null);
+  const response=await call('',cookie);assert.equal(response.status,200);assert.equal(response.headers['Cache-Control'],'private, no-store');assert.equal(response.body.summary.piecesCents,4990);assert.equal(response.body.summary.sponsorshipsCents,1500);assert.equal(response.body.summary.totalCents,7780);
+  assert.equal(response.body.summary.subscriptionsCents,1290);
+  assert.equal(response.body.summary.keychainsCents,1290);
+  assert.deepEqual((await readRecord(KEYCHAIN_ORDERS)).data,keychains);
+  assert.equal(JSON.stringify(response.body).includes(member.email),false);assert.deepEqual((await readRecord('commerce.json')).data,commerce);assert.deepEqual((await readRecord('click-sanctis-sponsorship.json')).data,sponsorship);assert.equal(await readRecord('maker-license-purchases.json'),null);
  }finally{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}await rm(dir,{recursive:true,force:true});}
 });

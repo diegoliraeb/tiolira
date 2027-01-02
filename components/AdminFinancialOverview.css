@@ -7,3 +7,5 @@
 @media(max-width:800px){.admin-finance-metrics{grid-template-columns:1fr}.admin-finance-metrics article{display:grid;grid-template-columns:1fr auto;align-items:center;padding:16px;gap:7px}.admin-finance-metrics small{grid-column:1/-1}.admin-finance-controls{width:100%}.admin-finance-readout{gap:16px}.admin-finance-readout label{width:100%}}
 @media(max-width:400px){.admin-finance-controls{gap:9px}.admin-finance-controls>.button{width:100%}.admin-finance-metrics article{display:flex;align-items:flex-start}.admin-finance-legend{gap:8px}.admin-finance-readout{gap:14px}}
 @media(pointer:coarse){.admin-finance button,.admin-finance select{min-height:44px}.admin-finance select{font-size:16px}}
+
+.admin-finance .finance-keychains{display:block;font-size:.78rem;line-height:1.4;font-weight:500}
