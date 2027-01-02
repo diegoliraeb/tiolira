@@ -44,7 +44,8 @@ async function apply(id,payment){
     const date=payment.clientPaymentDate||payment.paymentDate||payment.confirmedDate;
     const paid=Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(date)?date+'T03:00:00Z':date);
     if(!Number.isFinite(paid))fail('Pagamento sem data confirmada.');
-    row.startsAt=new Date(paid).toISOString();
+    row.paidAt=new Date(paid).toISOString();
+    row.startsAt=row.paidAt;
     row.endsAt=yearAfter(row.startsAt);
    }
    row.status='paid';
