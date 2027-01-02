@@ -97,13 +97,13 @@ export function makeKeychain(library,id,input,blank=false){
 
 // Use the same signed, privately registered copy that the admin inspector
 // reads for catalog downloads. No personal account fields in the 3MF.
-export async function serveKeychain(member,{saint,name,blank=false},res){
+export async function serveKeychain(member,{saint,name,blank=false},res,acceptance){
  const library=await loadKeychainModel(saint);
  const {bytes,filename}=makeKeychain(library,saint,name,blank);
  const model=keychains.find(item=>item.id===saint);
  const product={id:'keychain-'+saint,name:'Chaveiro · '+model.label,collection:'click-sanctis'};
  const file={id:blank?'blank':'named',name:blank?'Base sem nome':'Base personalizada',filePath:root+'/'+saint+'.3mf'};
- const copy=await prepareTracedCopy({stream:new Blob([bytes]).stream(),member,product,file});
+ const copy=await prepareTracedCopy({stream:new Blob([bytes]).stream(),member,product,file,acceptance});
  try{
   res.setHeader('Content-Type','model/3mf');
   res.setHeader('Content-Disposition','attachment; filename="'+filename+'"');

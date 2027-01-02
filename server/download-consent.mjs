@@ -1,5 +1,5 @@
 import {randomBytes} from 'node:crypto';
-import {DOWNLOAD_CONSENT_VERSION,downloadConsentCopies,downloadLanguage} from '../lib/download-consent.mjs';
+import {KEYCHAIN_CONSENT_VERSION,DOWNLOAD_CONSENT_VERSION,downloadConsentCopies,downloadLanguage} from '../lib/download-consent.mjs';
 import {homologationCopy,isHomologation} from '../lib/homologation.mjs';
 import {isViaSacra} from '../lib/via-sacra-release.mjs';
 import {viaSacraProtection} from '../lib/via-sacra-protection.mjs';
@@ -7,6 +7,12 @@ import {assertOrigin} from './auth.mjs';
 import {authorizeProductDownload,serveProductDownload} from './product-download.mjs';
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function keychainAcceptance({accepted,version,lang}){
+ if(accepted!==true||version!==KEYCHAIN_CONSENT_VERSION||typeof lang!=='string'||!Object.hasOwn(downloadConsentCopies,lang))
+  fail('Leia e aceite os termos de uso antes de baixar o chaveiro.');
+ return {version:KEYCHAIN_CONSENT_VERSION,acceptedAt:new Date().toISOString(),lang};
+}
+
 export async function readDownloadAcceptance(req){
  assertOrigin(req);
  if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))fail('Formato de confirmação inválido.',415);

@@ -12,7 +12,8 @@ import {inspectLocal3mf} from '../lib/three-mf-trace.mjs';
 import {lookupTrace} from '../server/download-traces.mjs';
 import handler from '../server/handler.mjs';
 import {makeSession} from '../server/auth.mjs';
-import {writeRecord} from '../server/store.mjs';
+import {readRecord,writeRecord} from '../server/store.mjs';
+import {KEYCHAIN_CONSENT_VERSION} from '../lib/download-consent.mjs';
 import {KEYCHAIN_ACCESS,KEYCHAIN_IMAGE} from '../server/keychains.mjs';
 import {partnerRoute} from '../lib/partner-navigation.mjs';
 
@@ -49,7 +50,8 @@ test('Keychain previews are private and require both the pilot member and the cu
  assert.deepEqual((await call(pilot,true)).data,image);
  assert.deepEqual((await call(other)).data,{enabled:false});
  assert.equal((await call(other,true)).statusCode,403);
- const valid={name:'Á',saint:'aparecida'};
+ const consent={accepted:true,version:KEYCHAIN_CONSENT_VERSION,lang:'pt'};
+ const valid={name:'Á',saint:'aparecida',...consent};
  for(const member of [null,other]){
   const status=member?403:401;
   assert.equal((await call(member,'/moldes')).statusCode,status);
@@ -71,15 +73,21 @@ test('Keychain previews are private and require both the pilot member and the cu
  assert.equal(preview.glyphs['Á'].mesh,undefined);
  assert.equal(preview.renders.jesus,'test');
  assert.equal(Object.keys(preview.renders).length,38);
- assert.equal((await call(pilot,'/3mf',{saint:'dores',blank:true})).statusCode,503);
+ assert.equal((await call(pilot,'/3mf',{...consent,saint:'dores',blank:true})).statusCode,503);
  assert.throws(()=>keychainMeshKey('../index'),{status:400});
  for(const patch of [{name:'Á'.repeat(11)},{name:'<img>'},{name:''},{saint:'other'},{name:123}]){
   assert.equal((await call(pilot,'/3mf',{...valid,...patch})).statusCode,400);
  }
+ for(const patch of [{accepted:undefined},{accepted:false},{accepted:'true'},{version:'old'},{lang:'xx'},{lang:undefined}]){
+  const response=await call(pilot,'/3mf',{...valid,...patch});
+  assert.equal(response.statusCode,400);
+  assert.match(response.data.error,/aceite os termos/);
+  assert.equal(response.headers['X-TioLira-Download-Code'],undefined);
+ }
  const file=await call(pilot,'/3mf',valid);
  assert.equal(file.headers['Content-Type'],'model/3mf');
  assert.match(file.headers['Content-Disposition'],/aparecida-A\.3mf/);
- const blank=await call(pilot,'/3mf',{saint:'aparecida',blank:true,memberId:'q',name:'Ignored'});
+ const blank=await call(pilot,'/3mf',{...consent,saint:'aparecida',blank:true,memberId:'q',name:'Ignored',acceptedAt:'invalid'});
  assert.match(blank.headers['Content-Disposition'],/aparecida-sem-nome.3mf/);
  const duplicate=await call(pilot,'/3mf',valid);
  const ids=new Set();
@@ -87,6 +95,10 @@ test('Keychain previews are private and require both the pilot member and the cu
   const trace=await inspectLocal3mf(new Blob([download.data]));
   assert.equal(trace.id,download.headers['X-TioLira-Download-Code']);
   ids.add(trace.id);
+  const {acceptance}= (await readRecord('download-traces/'+trace.id+'.json')).data;
+  assert.equal(acceptance.version,KEYCHAIN_CONSENT_VERSION);
+  assert.equal(acceptance.lang,'pt');
+  assert.ok(Number.isFinite(Date.parse(acceptance.acceptedAt)));
   const record=await lookupTrace({trace});
   assert.equal(record.deliveryStatus,'streamed');
   assert.equal(record.member.id,pilot.id);

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {KEYCHAIN_CONSENT_VERSION} from '../lib/download-consent.mjs';
 import {keychains,TRIAL_SAINT,keychainLayout,keychainView,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
 import SaintPicker,{LockIcon} from './SaintPicker';
 import styles from './Keychains.module.css';
@@ -9,6 +10,12 @@ const copy={
  en:['Choose a saint','Name on the base','Download 3MF keychain','Generating 3MF…','Enter a name.','Shorten the name to keep the letters legible.','Use Latin letters, numbers and simple punctuation.','Open the project in Bambu Studio, check AMS colors and slice. Metal ring not included.','Top surface ironing','Wait a minute and try again.','Could not generate the file. Check your access and try again.'],
  es:['Elige el santo','Nombre en la base','Descargar llavero 3MF','Generando 3MF…','Escribe un nombre.','Acorta el nombre para que sea legible.','Usa letras latinas, números y puntuación sencilla.','Abre el proyecto en Bambu Studio, revisa los colores del AMS y lamina. Aro metálico no incluido.','Alisado superior','Espera un minuto e inténtalo de nuevo.','No se pudo generar el archivo. Revisa tu acceso e inténtalo de nuevo.'],
  fr:['Choisissez un saint','Prénom sur le socle','Télécharger le porte-clés 3MF','Génération du 3MF…','Entrez un prénom.','Raccourcissez le prénom pour garder les lettres lisibles.','Utilisez des lettres latines, des chiffres et une ponctuation simple.','Ouvrez le projet dans Bambu Studio, vérifiez les couleurs de l’AMS et découpez. Anneau métallique non inclus.','Lissage supérieur','Attendez une minute puis réessayez.','Échec de la génération. Vérifiez votre accès puis réessayez.']
+};
+const agree={
+ pt:'Li e concordo com os termos de uso do arquivo 3MF.',
+ en:'I have read and agree to the terms of use for the 3MF file.',
+ es:'He leído y acepto las condiciones de uso del archivo 3MF.',
+ fr:'J’ai lu et j’accepte les conditions d’utilisation du fichier 3MF.'
 };
 const options={
  pt:['Sem nome','Cada arquivo 3MF é de uso pessoal e pode ser rastreado até a sua conta. O modelo é protegido por direitos autorais. É proibido compartilhar, vender ou disponibilizar o arquivo a terceiros. O descumprimento pode resultar em medidas judiciais.'],
@@ -34,6 +41,7 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
  const [lockedText,freeText,unlock,lockedHint]=trialCopy[lang]||trialCopy.pt;
  const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
  const [blank,setBlank]=useState(false);
+ const [accepted,setAccepted]=useState(false);
  const [withoutName,traceNotice]=options[lang]||options.pt;
  const [index,select]=useState(()=>trial?keychains.findIndex(m=>m.id===TRIAL_SAINT):0);
  const [data,setData]=useState(null);
@@ -59,16 +67,19 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
  const count=normalizeName(name).length;
  async function save(event){
   event.preventDefault();
-  if(locked||busy||layout.error)return;
+  if(locked||busy||layout.error||!accepted)return;
   setBusy(true);setNotice('');
   try{
-   const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({saint:model.id,blank,name:blank?undefined:name})});
+   const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    saint:model.id,blank,name:blank?undefined:name,accepted,version:KEYCHAIN_CONSENT_VERSION,lang
+   })});
    if(res.status===429){setNotice(limit);return;}
    if(!res.ok||!res.headers.get('content-type')?.includes('model/3mf'))throw Error();
    const link=document.createElement('a');
    link.download=res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1]||model.id+'.3mf';
    link.href=URL.createObjectURL(await res.blob());
    document.body.append(link);link.click();link.remove();
+   setAccepted(false);
    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
   }catch{setNotice(error);}
   finally{setBusy(false);}
@@ -77,13 +88,13 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
   <form onSubmit={save} className={styles.controls}>
    <label htmlFor="saint">{choose}</label>
    <SaintPicker trial={trial} lockedText={lockedText} freeText={freeText} labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
-    onSelect={i=>{select(i);setNotice('')}}/>
+    onSelect={i=>{select(i);setAccepted(false);setNotice('')}}/>
    <div className={styles.nameLine}>
     <label htmlFor="saint-name">{label}</label>
-    <label><input type="checkbox" checked={blank} disabled={busy} onChange={e=>{setBlank(e.target.checked);setNotice('')}}/>{withoutName}</label>
+    <label><input type="checkbox" checked={blank} disabled={busy} onChange={e=>{setBlank(e.target.checked);setAccepted(false);setNotice('')}}/>{withoutName}</label>
    </div>
    <input id="saint-name" disabled={busy||blank} autoComplete="off" maxLength={80} aria-describedby="print-length" value={blank?'':name} aria-invalid={!!layout.error}
-    onChange={e=>{setName(e.target.value);setNotice('')}}/>
+    onChange={e=>{setName(e.target.value);setAccepted(false);setNotice('')}}/>
    <small id="print-length" hidden={blank} className={styles.counter} aria-live="polite">
     <span>{hint}</span><b>{count}/{MAX_NAME_LENGTH}</b>
    </small>
@@ -98,8 +109,15 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
     </button>
     <small>{lockedHint}</small>
    </div>:<>
-    <button type="submit" disabled={busy||!!layout.error} className={styles.primary}>{busy?wait:download}</button>
-    <small>{traceNotice}</small>
+    <div className={styles.terms}>
+     <small id="keychain-terms">{traceNotice}</small>
+     <label>
+      <input type="checkbox" required autoComplete="off" aria-describedby="keychain-terms"
+       checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>
+      {agree[lang]||agree.pt}
+     </label>
+    </div>
+    <button type="submit" disabled={busy||!!layout.error||!accepted} className={styles.primary}>{busy?wait:download}</button>
     <small>{help}</small>
    </>}
   </form>
