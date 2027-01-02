@@ -23,6 +23,12 @@ const options={
  es:['Sin nombre','Cada archivo 3MF es de uso personal y puede rastrearse hasta tu cuenta. El modelo está protegido por derechos de autor. Está prohibido compartir, vender o poner el archivo a disposición de terceros. El incumplimiento puede dar lugar a acciones judiciales.'],
  fr:['Sans prénom','Chaque fichier 3MF est réservé à votre usage personnel et peut être relié à votre compte grâce à son code de traçabilité. Le modèle est protégé par le droit d’auteur. Il est interdit de partager, de vendre ou de mettre le fichier à la disposition de tiers. Toute infraction peut entraîner des poursuites judiciaires.']
 };
+const formats={
+ pt:['Formato do chaveiro','Com nome','Sem base','Só o santinho com contorno fino e argola, sem a plaquinha.','A plaquinha fica lisa, sem letras.'],
+ en:['Keychain style','With name','No base','Just the saint with a thin outline and a loop, without the nameplate.','The nameplate stays blank.'],
+ es:['Formato del llavero','Con nombre','Sin base','Solo el santo con un borde fino y una anilla, sin la placa.','La placa queda lisa, sin letras.'],
+ fr:['Format du porte-clés','Avec prénom','Sans socle','La figurine seule avec un contour fin et un anneau, sans plaque.','La plaque reste vierge.']
+};
 const lengthHints={
  pt:'Até 10 caracteres, contando espaços.',
  en:'Up to 10 characters, including spaces.',
@@ -40,28 +46,47 @@ const trialCopy={
 export default function KeychainPrint({lang,labels,messages,name,setName,trial,annual,showOffer}){
  const [lockedText,freeText,unlock,lockedHint]=trialCopy[lang]||trialCopy.pt;
  const [choose,label,download,wait,empty,long,glyph,help,finish,limit,error]=copy[lang]||copy.pt;
- const [blank,setBlank]=useState(false);
+ const [format,setFormat]=useState('named');
+ const outline=format==='outline',blank=format!=='named';
+ const [formatLabel,withName,withoutBase,outlineHint,blankHint]=formats[lang]||formats.pt;
  const [accepted,setAccepted]=useState(false);
  const [withoutName,traceNotice]=options[lang]||options.pt;
  const [index,select]=useState(()=>trial?keychains.findIndex(m=>m.id===TRIAL_SAINT):0);
- const [data,setData]=useState(null);
- const [attempt,retry]=useState(0);
+ const [previews,setPreviews]=useState({});
+ const kind=outline?'outline':'plate';
+ const data=previews[kind];
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
  useEffect(()=>{
+  if(data!==undefined)return;
   const controller=new AbortController();
-  fetch('/api/club/chaveiros/moldes',{cache:'no-store',signal:controller.signal})
+  const store=value=>{if(!controller.signal.aborted)setPreviews(prev=>({...prev,[kind]:value}));};
+  fetch('/api/club/chaveiros/moldes'+(outline?'?formato=contorno':''),{cache:'no-store',signal:controller.signal})
    .then(response=>{if(!response.ok)throw Error();return response.json();})
-   .then(value=>{if(!controller.signal.aborted)setData(value);})
-   .catch(()=>{if(!controller.signal.aborted)setData(false);});
+   .then(value=>{
+    if(!value.renders||outline&&!value.dimensions||!outline&&!value.glyphs)throw Error();
+    store(value);
+   })
+   .catch(()=>store(false));
   return ()=>controller.abort();
- },[attempt]);
- if(data===null)return <p role="status">{messages.loading}</p>;
- if(!data)return <p role="alert">{messages.error} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{messages.retry}</button></p>;
+ },[data,kind,outline]);
+ const formatPicker=<fieldset className={styles.formats} disabled={busy}>
+  <legend>{formatLabel}</legend>
+  <div>{[['named',withName],['blank',withoutName],['outline',withoutBase]].map(([id,text])=>
+   <label key={id}><input type="radio" name="keychain-format" value={id} checked={format===id}
+    onChange={()=>{setFormat(id);setAccepted(false);setNotice('')}}/>{text}</label>
+  )}</div>
+ </fieldset>;
+ if(!data)return <div className={styles.controls}>{formatPicker}
+  {data===false?<p role="alert">{messages.error} <button type="button" className="text-link"
+   onClick={()=>{setPreviews(prev=>({...prev,[kind]:undefined}))}}>{messages.retry}</button></p>:
+   <p role="status">{messages.loading}</p>}
+ </div>;
  const {glyphs,renders}=data;
  const model=keychains[index];
+ const shape=outline?data.dimensions[model.id]:model;
  const locked=trial&&model.id!==TRIAL_SAINT;
- const [left,top,width,height]=keychainView(model);
+ const [left,top,width,height]=keychainView(shape);
  const layout=blank?{}:keychainLayout(model,name,glyphs);
  const hint=(lengthHints[lang]||lengthHints.pt).replace('10',String(MAX_NAME_LENGTH));
  const count=normalizeName(name).length;
@@ -71,7 +96,7 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
   setBusy(true);setNotice('');
   try{
    const res=await fetch('/api/club/chaveiros/3mf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    saint:model.id,blank,name:blank?undefined:name,accepted,version:KEYCHAIN_CONSENT_VERSION,lang
+    saint:model.id,blank:format==='blank',outline,name:blank?undefined:name,accepted,version:KEYCHAIN_CONSENT_VERSION,lang
    })});
    if(res.status===429){setNotice(limit);return;}
    if(!res.ok||!res.headers.get('content-type')?.includes('model/3mf'))throw Error();
@@ -89,15 +114,15 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
    <label htmlFor="saint">{choose}</label>
    <SaintPicker trial={trial} lockedText={lockedText} freeText={freeText} labels={labels} messages={messages} index={index} disabled={busy} renders={renders}
     onSelect={i=>{select(i);setAccepted(false);setNotice('')}}/>
-   <div className={styles.nameLine}>
-    <label htmlFor="saint-name">{label}</label>
-    <label><input type="checkbox" checked={blank} disabled={busy} onChange={e=>{setBlank(e.target.checked);setAccepted(false);setNotice('')}}/>{withoutName}</label>
-   </div>
-   <input id="saint-name" disabled={busy||blank} autoComplete="off" maxLength={80} aria-describedby="print-length" value={blank?'':name} aria-invalid={!!layout.error}
+   {formatPicker}
+   {blank?<small className={styles.formatHint}>{outline?outlineHint:blankHint}</small>:<>
+   <label htmlFor="saint-name">{label}</label>
+   <input id="saint-name" disabled={busy} autoComplete="off" maxLength={80} aria-describedby="print-length" value={name} aria-invalid={!!layout.error}
     onChange={e=>{setName(e.target.value);setAccepted(false);setNotice('')}}/>
-   <small id="print-length" hidden={blank} className={styles.counter} aria-live="polite">
+   <small id="print-length" className={styles.counter} aria-live="polite">
     <span>{hint}</span><b>{count}/{MAX_NAME_LENGTH}</b>
    </small>
+   </>}
    {(layout.error||notice)&&<p role="alert">{{empty,long,glyph,limit:long}[layout.error]||notice}</p>}
    <div className={styles.spec}>
     <div className={styles.colors}>AMS {model.colors.map(color=><span key={color} style={{backgroundColor:color}} title={color}/>)}</div>
@@ -122,14 +147,14 @@ export default function KeychainPrint({lang,labels,messages,name,setName,trial,a
    </>}
   </form>
   <div className={styles.render}>
-   <svg viewBox={[left,top,width,height].join(' ')} role="img" aria-label={(labels[model.id]||model.label)+' · '+(blank?withoutName:name)}>
+   <svg viewBox={[left,top,width,height].join(' ')} role="img" aria-label={(labels[model.id]||model.label)+' · '+(outline?withoutBase:blank?withoutName:name)}>
     <image x={left} y={top} width={width} height={height} preserveAspectRatio="none" href={imageUrl(renders[model.id])}/>
     <g transform="scale(1 -1)" fill={model.colors[model.ink]}>
      {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="nonzero" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
     </g>
    </svg>
    <strong>{labels[model.id]||model.label}</strong>
-   <small>{model.width.toFixed(1)} × {model.height.toFixed(1)} × 4.2 mm</small>
+   <small>{shape.width.toFixed(1)} × {shape.height.toFixed(1)} × {shape.thickness??4.2} mm</small>
   </div>
  </div>;
 }

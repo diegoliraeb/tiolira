@@ -10,7 +10,9 @@ import handler from '../server/handler.mjs';
 import {readRecord,writeRecord,updateRecord} from '../server/store.mjs';
 import {KEYCHAIN_ACCESS} from '../server/keychains.mjs';
 import {KEYCHAIN_ORDERS,moduleReport} from '../server/keychain-payments.mjs';
-import {KEYCHAIN_LIBRARY,keychainMeshKey} from '../server/keychain-3mf.mjs';
+import {lookupTrace} from '../server/download-traces.mjs';
+import {inspectLocal3mf} from '../lib/three-mf-trace.mjs';
+import {KEYCHAIN_LIBRARY,KEYCHAIN_OUTLINES,keychainMeshKey} from '../server/keychain-3mf.mjs';
 import {keychains} from '../lib/keychain-layout.mjs';
 import {KEYCHAIN_CONSENT_VERSION} from '../lib/download-consent.mjs';
 import {yearAfter} from '../lib/maker-license.mjs';
@@ -37,6 +39,12 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  const renders=Object.fromEntries(keychains.map(m=>[m.id,'image']));
  await writeRecord(KEYCHAIN_LIBRARY,zip({glyphFormat:'manrope-nonzero-1',renders,glyphs:{A:{d:'M0 0Z',w:.7,t:1,b:0,mesh}},settings:{}}),null);
  for(const id of ['francisco','aparecida'])await writeRecord(keychainMeshKey(id),zip({parts:Array(4).fill(mesh)}),null);
+ const dimensions=Object.fromEntries(keychains.map(m=>[m.id,{view:[-16,-36,32,72],width:28,height:68,thickness:3.6}]));
+ await writeRecord(KEYCHAIN_OUTLINES,zip({dimensions,renders,parts:'private'}),null);
+ for(const id of ['francisco','aparecida']){
+  assert.notEqual(keychainMeshKey(id,true),keychainMeshKey(id));
+  await writeRecord(keychainMeshKey(id,true),zip({outline:true,parts:Array(4).fill(mesh)}),null);
+ }
  async function call(member,path='',body,auth=token){
   const cookie=member?'tiolira_club='+await makeSession(member.version,{memberId:member.id}):'';
   const headers={},chunks=[];
@@ -47,6 +55,11 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
   return {code:res.statusCode,data:headers['Content-Type']?.includes('json')?JSON.parse(Buffer.concat(chunks)):Buffer.concat(chunks)};
  }
  const terms={accepted:true,version:KEYCHAIN_CONSENT_VERSION,lang:'pt'};
+ const outline={...terms,saint:'francisco',outline:true};
+ const outlinePath='/moldes?formato=contorno';
+ assert.equal((await call(null,outlinePath)).code,401);
+ assert.equal((await call(buyer,outlinePath)).code,403);
+ assert.equal((await call(buyer,'/3mf',outline)).code,403);
  const buy={consent:true,priceCents:1290,billingType:'PIX'};
  let payment,charges=0;
  t.mock.method(globalThis,'fetch',async(url,init)=>{
@@ -71,6 +84,18 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.deepEqual((await call(buyer)).data,{enabled:false});
  assert.equal(charges,0);
  await updateRecord(KEYCHAIN_ACCESS,d=>({...d,partnersEnabled:true}));
+ assert.deepEqual((await call(stranger,outlinePath)).data,{dimensions,renders});
+ assert.equal((await call(stranger,'/3mf',{...outline,accepted:false})).code,400);
+ for(const patch of [{outline:'true'},{blank:true},{name:'A'}])
+  assert.equal((await call(stranger,'/3mf',{...outline,...patch})).code,400);
+ const trialFile=await call(stranger,'/3mf',outline);
+ assert.equal(trialFile.code,200);
+ const trace=await inspectLocal3mf(new Blob([trialFile.data]));
+ const record=await lookupTrace({trace});
+ assert.equal(record.profile.id,'outline');
+ assert.equal(record.member.id,stranger.id);
+ assert.ok(record.acceptedAt);
+ assert.equal((await call(buyer,'/3mf',{...outline,saint:'aparecida'})).code,403);
  const trial=(await call(stranger)).data;
  assert.equal(trial.commercial,false);
  assert.equal(trial.full,false);
@@ -111,6 +136,7 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  assert.equal(active.term.validUntil,yearAfter(paidAt));
  assert.equal((await call(buyer,'/pagar',buy)).code,409);
  assert.equal(Object.keys((await call(buyer,'/moldes')).data.renders).length,keychains.length);
+ assert.equal((await call(buyer,'/3mf',{...outline,saint:'aparecida'})).code,200);
  assert.equal((await call(buyer,'/3mf',{saint:'aparecida',name:'A'})).code,400);
  assert.equal((await call(buyer,'/3mf',{...terms,saint:'aparecida',name:'A'})).code,200);
  assert.equal((await call(stranger)).data.full,false);

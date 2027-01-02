@@ -10,8 +10,11 @@ import {xmlMesh,zip} from '../lib/three-mf-archive.mjs';
 const root='keychains/print-v2';
 // A versioned index keeps previews and printed text on the same glyph set.
 export const KEYCHAIN_LIBRARY=root+'/index-nonzero-1-standard-plate.json';
-export function keychainMeshKey(id){
+const outlineRoot=root+'/outline-v1';
+export const KEYCHAIN_OUTLINES=outlineRoot+'/index.json';
+export function keychainMeshKey(id,outline=false){
  if(!keychains.some(model=>model.id===id))throw Object.assign(Error('Santinho inválido.'),{status:400});
+ if(outline)return outlineRoot+'/'+id+'.json';
  return root+'/'+id+(id==='sao-jose-dormindo'?'-standard-plate':'')+'.json';
 }
 const unavailable=()=>Object.assign(Error('Moldes indisponíveis.'),{status:503});
@@ -30,10 +33,26 @@ export async function loadKeychains(){
  cached={library:{settings,glyphs},preview:{glyphs:outlines,renders}};
  return cached;
 }
-export async function loadKeychainModel(id){
- const key=keychainMeshKey(id);
+let outlinePreview;
+export async function loadKeychainOutlines(){
+ if(outlinePreview)return outlinePreview;
+ const {renders,dimensions}=await unpack(KEYCHAIN_OUTLINES);
+ const images={},sizes={};
+ for(const {id} of keychains){
+  const shape=dimensions?.[id];
+  if(!renders?.[id]||!Array.isArray(shape?.view)||shape.view.length!==4||!shape.view.every(Number.isFinite)||
+   ![shape.width,shape.height,shape.thickness].every(n=>Number.isFinite(n)&&n>0))throw unavailable();
+  images[id]=renders[id];
+  const {view,width,height,thickness}=shape;
+  sizes[id]={view,width,height,thickness};
+ }
+ outlinePreview={renders:images,dimensions:sizes};
+ return outlinePreview;
+}
+export async function loadKeychainModel(id,outline=false){
+ const key=keychainMeshKey(id,outline);
  const [{library},mesh]=await Promise.all([loadKeychains(),unpack(key)]);
- if(mesh.parts?.length!==4)throw unavailable();
+ if(mesh.parts?.length!==4||(mesh.outline===true)!==outline)throw unavailable();
  return {...library,[id]:mesh};
 }
 
@@ -52,12 +71,14 @@ export function makeKeychain(library,id,input,blank=false){
  const model=keychains.find(item=>item.id===id);
  const invalid=()=>{throw Object.assign(Error('Confira o santo e o nome do chaveiro.'),{status:400});};
  if(!model||typeof blank!=='boolean'||(!blank&&(typeof input!=='string'||input.length>80)))invalid();
+ const outline=library[id]?.outline===true;
+ if(outline&&!blank)invalid();
  const name=blank?'':normalizeName(input);
  if(!blank&&!/^[\p{L}\p{N} .’'-]+$/u.test(name))invalid();
  const layout=blank?null:keychainLayout(model,name,library.glyphs);
  if(layout?.error)invalid();
- const title=blank?model.label:model.label+' - '+name;
- const filename='Click-Sanctis-'+id+'-'+(blank?'sem-nome':name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'')+'.3mf';
+ const title=outline?model.label+' - Sem base':blank?model.label:model.label+' - '+name;
+ const filename='Click-Sanctis-'+id+'-'+(outline?'sem-base':blank?'sem-nome':name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'')+'.3mf';
  // A distinct name part shares the configured ink spool. Only server-owned
  // shapes are accepted, never uploaded XML, vertices or printer settings.
  const parts=[...library[id].parts];
@@ -66,7 +87,7 @@ export function makeKeychain(library,id,input,blank=false){
  let faces=0;
  for(const [index,part] of parts.entries()){
   const partId=1100+index,spool=index===4?model.ink+1:index+1;
-  const label=index===4?'Nome - '+name:index===0?'Base e argola':'Relevo '+spool;
+  const label=index===4?'Nome - '+name:index===0?(outline?'Contorno e argola':'Base e argola'):'Relevo '+spool;
   objects.push('<object id="'+partId+'" type="model">'+xmlMesh(part)+'</object>');
   components.push('<component objectid="'+partId+'"/>');
   config.push('<part id="'+partId+'" subtype="normal_part"><metadata key="name" value="'+label+'"/><metadata key="extruder" value="'+spool+'"/><mesh_stat face_count="'+part.t.length+'" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/></part>');
@@ -97,12 +118,15 @@ export function makeKeychain(library,id,input,blank=false){
 
 // Use the same signed, privately registered copy that the admin inspector
 // reads for catalog downloads. No personal account fields in the 3MF.
-export async function serveKeychain(member,{saint,name,blank=false},res,acceptance){
- const library=await loadKeychainModel(saint);
- const {bytes,filename}=makeKeychain(library,saint,name,blank);
+export async function serveKeychain(member,{saint,name,blank=false,outline=false},res,acceptance){
+ if(typeof outline!=='boolean'||typeof blank!=='boolean'||(outline&&(blank||name!==undefined)))
+  throw Object.assign(Error('Escolha um formato de chaveiro.'),{status:400});
+ const library=await loadKeychainModel(saint,outline);
+ const {bytes,filename}=makeKeychain(library,saint,name,blank||outline);
  const model=keychains.find(item=>item.id===saint);
  const product={id:'keychain-'+saint,name:'Chaveiro · '+model.label,collection:'click-sanctis'};
- const file={id:blank?'blank':'named',name:blank?'Base sem nome':'Base personalizada',filePath:root+'/'+saint+'.3mf'};
+ const file=outline?{id:'outline',name:'Sem base · Contorno',filePath:outlineRoot+'/'+saint+'.3mf'}:
+  {id:blank?'blank':'named',name:blank?'Base sem nome':'Base personalizada',filePath:root+'/'+saint+'.3mf'};
  const copy=await prepareTracedCopy({stream:new Blob([bytes]).stream(),member,product,file,acceptance});
  try{
   res.setHeader('Content-Type','model/3mf');
