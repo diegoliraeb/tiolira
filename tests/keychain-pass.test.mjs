@@ -9,6 +9,7 @@ import {makeSession} from '../server/auth.mjs';
 import {financialOverview} from '../server/financial-overview.mjs';
 import handler from '../server/handler.mjs';
 import {readRecord,writeRecord,updateRecord} from '../server/store.mjs';
+import {KEYCHAIN_GRANTS} from '../server/keychain-grants.mjs';
 import {KEYCHAIN_ACCESS} from '../server/keychains.mjs';
 import {KEYCHAIN_ORDERS,moduleReport} from '../server/keychain-payments.mjs';
 import {lookupTrace} from '../server/download-traces.mjs';
@@ -140,6 +141,22 @@ test('Independent keychain year, private rollout, free Francis, renewal and refu
  const active=(await call(buyer)).data;
  assert.equal(active.full,true);
  assert.equal(active.term.validUntil,yearAfter(paidAt));
+ // A gift can unlock a download without a commercial license. Revoking it
+ // must leave the buyer's independent paid order untouched.
+ const gift={grantedAt:paidAt,validUntil:yearAfter(paidAt),grantedBy:'admin@example.invalid'};
+ const orderBefore=await readRecord(KEYCHAIN_ORDERS);
+ await writeRecord(KEYCHAIN_GRANTS,{grants:[buyer,stranger].map(m=>({...gift,memberId:m.id}))},null);
+ assert.equal((await call(buyer,'/pagar',buy)).code,403);
+ assert.equal((await call(stranger,'/3mf',{...outline,saint:'aparecida',accepted:false})).code,400);
+ const courtesyFile=await call(stranger,'/3mf',{...outline,saint:'aparecida'});
+ assert.equal(courtesyFile.code,200);
+ const giftTrace=await inspectLocal3mf(new Blob([courtesyFile.data]));
+ assert.equal((await lookupTrace({trace:giftTrace})).member.id,stranger.id);
+ await updateRecord(KEYCHAIN_GRANTS,d=>({grants:d.grants.map(g=>({...g,revokedAt:new Date().toISOString()}))}));
+ assert.equal((await call(stranger,'/3mf',{...outline,saint:'aparecida'})).code,403);
+ assert.deepEqual(await readRecord(KEYCHAIN_ORDERS),orderBefore);
+ assert.equal((await call(buyer)).data.full,true);
+ assert.equal(await moduleRevenue(),1290);
  assert.equal((await call(buyer,'/pagar',buy)).code,409);
  assert.equal(Object.keys((await call(buyer,'/moldes')).data.renders).length,keychains.length);
  assert.equal((await call(buyer,'/3mf',{...outline,saint:'aparecida'})).code,200);

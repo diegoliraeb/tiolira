@@ -43,7 +43,7 @@ const copy={
 
 export default function KeychainPass({access,onChange,lang,offer,annual,showOffer}){
  const text=copy[lang]||copy.pt;
- const {term,commercial,pilot,priceCents}=access;
+ const {term,commercial,pilot,priceCents,courtesyUntil}=access;
  const close=({pt:'Fechar',en:'Close',es:'Cerrar',fr:'Fermer'})[lang]||'Fechar';
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState(false);
@@ -52,7 +52,7 @@ export default function KeychainPass({access,onChange,lang,offer,annual,showOffe
  const date=term?.validUntil&&new Date(term.validUntil).toLocaleDateString(lang==='pt'?'pt-BR':lang,{timeZone:'America/Maceio'});
  // Read the site's webhook result without creating a charge or polling Asaas.
  useEffect(()=>{
-  if(pilot||busy||!term?.pending)return;
+  if(pilot||busy||courtesyUntil||!term?.pending)return;
   const controller=new AbortController();
   let checking=false;
   async function check(){
@@ -78,7 +78,14 @@ export default function KeychainPass({access,onChange,lang,offer,annual,showOffe
    window.removeEventListener('focus',check);
    document.removeEventListener('visibilitychange',check);
   };
- },[pilot,busy,term?.pending,onChange]);
+ },[pilot,busy,courtesyUntil,term?.pending,onChange]);
+ if(courtesyUntil){
+  const label={pt:'Cortesia do gerador válida até',en:'Complimentary keychain access until',es:'Acceso gratuito al generador hasta el',fr:'Accès gratuit au générateur jusqu’au'};
+  return <aside className={styles.pass} aria-live="polite"><div>
+   <strong>{label[lang]||label.pt} {new Date(courtesyUntil).toLocaleDateString(lang==='pt'?'pt-BR':lang,{timeZone:'America/Maceio'})}</strong>
+   <p>{text.collection}</p>
+  </div></aside>;
+ }
  async function request(refresh){
   if(pilot||busy)return;
   setBusy(true);setError(false);

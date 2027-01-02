@@ -24,6 +24,7 @@ import {configureDeliveryTracking,receiveEmailDelivery,deliveryTrackingStatus} f
 import {adminBrasileiraoCourtesy,prepareBrasileiraoCourtesy,releaseBrasileiraoCourtesy,runBrasileiraoCourtesyEmails} from './brasileirao-courtesy.mjs';
 import {readJsonBody,requestBodyLimit} from './request-security.mjs';
 import {registerCourseInterest,courseInterestReport,updateCourseInterest,runCourseWelcomeEmails} from './course-preinscriptions.mjs';
+import {saveKeychainGrant} from './keychain-grants.mjs';
 import {adminCollectionAccess,saveCollectionAccess,saveProductAccess} from './collection-access.mjs';
 import {runProductUpdateEmails} from './product-update-email.mjs';
 import {appendCatalogNotifications,partnerNotifications,markPartnerNotificationsRead} from './partner-notifications.mjs';
@@ -174,6 +175,7 @@ export default async function handler(req,res){
   if(method==='GET'&&route==='admin/status'){const auth=await readRecord('admin.json');let loggedIn=false;try{await requireAdmin(req);loggedIn=true;}catch{}return json(res,200,{configured:configured(),initialized:Boolean(auth),loggedIn,setupReady:await setupReady()});}
   if(method==='GET'&&route==='admin/collection-access'){await requireAdmin(req);return json(res,200,await adminCollectionAccess({query:url.searchParams.get('q')||'',memberId:url.searchParams.get('memberId')||''}));}
   if(method==='PUT'&&route==='admin/collection-access'){assertOrigin(req);const admin=await requireAdmin(req);return json(res,200,await saveCollectionAccess(admin,await body(req)));}
+  if(method==='PUT'&&route==='admin/keychain-access'){assertOrigin(req);const admin=await requireAdmin(req);return json(res,200,await saveKeychainGrant(admin,await body(req)));}
   if(method==='PUT'&&route==='admin/product-access'){assertOrigin(req);const admin=await requireAdmin(req);return json(res,200,await saveProductAccess(admin,await body(req)));}
   if(method==='GET'&&route==='admin/catalog'){await requireAdmin(req);const {data,etag}=await getCatalog();return json(res,200,{...data,revision:etag});}
   if(method==='GET'&&route==='store-logo'){
