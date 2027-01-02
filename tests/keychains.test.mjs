@@ -45,7 +45,7 @@ test('Keychain previews are private and require both the pilot member and the cu
  assert.equal((await call(null,true)).statusCode,401);
  assert.deepEqual((await call(pilot)).data,{enabled:false});
  let revision=await writeRecord(KEYCHAIN_ACCESS,access,null);
- assert.deepEqual((await call(pilot)).data,{enabled:true});
+ assert.deepEqual((await call(pilot)).data,{enabled:true,pilot:true,full:true,priceCents:1290});
  assert.deepEqual((await call(pilot,true)).data,image);
  assert.deepEqual((await call(other)).data,{enabled:false});
  assert.equal((await call(other,true)).statusCode,403);
@@ -151,6 +151,12 @@ test('Wings do not enlarge the plaque. Sleeping Joseph uses its full horizontal 
  const wide=keychains.find(m=>m.id==='sao-jose-dormindo');
  const angel=keychains.find(m=>m.id==='sao-miguel');
  assert.equal(keychainLayout(angel,'AAAAAAAAAA',font).error,'long');
+ for(const name of ['A','AAA','AAAAA']){
+  const normal=keychainLayout(angel,name,font),lying=keychainLayout(wide,name,font);
+  assert.equal(normal.size,lying.size);
+  assert.equal(normal.letters[0].y,lying.letters[0].y);
+ }
+ assert.equal(wide.height,48.64);
  const {letters,size}=keychainLayout(wide,'AAAAAAAAAA',font);
  const left=letters[0].x,right=letters.at(-1).x+font.A.w*size;
  assert.ok(size>=4&&right-left<=wide.plateWidth-3.2+1e-6);

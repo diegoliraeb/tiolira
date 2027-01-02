@@ -2,6 +2,7 @@
 import {useState} from 'react';
 import {keychains} from '../lib/keychain-layout.mjs';
 import {keychainLabels} from '../lib/keychain-labels.mjs';
+import KeychainPass from './KeychainPass';
 import KeychainPrint from './KeychainPrint';
 import styles from './Keychains.module.css';
 
@@ -12,11 +13,17 @@ const copy={
  fr:['saints disponibles. Chaque modèle utilise quatre couleurs.','Aperçu indisponible. Vérifiez votre session.','Réessayer','Chargement de l’aperçu…','Saisissez le nom du saint','Aucun saint trouvé.']
 };
 
-export default function KeychainEditor({lang,title,beta}){
+export default function KeychainEditor({lang,title,beta,access,onChange}){
  const [palette,error,retry,loading,placeholder,empty]=copy[lang]||copy.pt;
+ const [demo,setDemo]=useState(false);
+ const trial=demo||!access.full;
  const [name,setName]=useState('Tio Lira');
  return <section className={'club-library '+styles.editor}>
-  <header className="partner-panel-heading"><p className="eyebrow">CLICK SANCTIS · {beta}</p><h2>{title}</h2><p>{keychains.length} {palette}</p></header>
-  <KeychainPrint lang={lang} labels={keychainLabels(lang)} messages={{error,retry,loading,placeholder,empty}} name={name} setName={setName}/>
+  <header className="partner-panel-heading"><p className="eyebrow">CLICK SANCTIS · {beta}</p><h2>{title}</h2>{!trial&&<p>{keychains.length} {palette}</p>}</header>
+  {access.pilot&&<button type="button" className="text-link" aria-pressed={demo} onClick={()=>setDemo(!demo)}>
+   {demo?'Voltar ao módulo completo':'Simular teste grátis de São Francisco'}
+  </button>}
+  {(trial||!access.pilot)&&<KeychainPass access={access} onChange={onChange} lang={lang}/>}
+  <KeychainPrint key={trial?'trial':'full'} trial={trial} lang={lang} labels={keychainLabels(lang)} messages={{error,retry,loading,placeholder,empty}} name={name} setName={setName}/>
  </section>;
 }

@@ -13,6 +13,7 @@ const copy = {
 
 export default function KeychainPilot({lang,aiCopy,open,onBack,children}) {
  const [title,description,action,soon,beta,loading,error,retry]=copy[lang]||copy.pt;
+ const [access,setAccess]=useState(null);
  const [state,setState]=useState('checking');
  const [attempt,setAttempt]=useState(0);
  useEffect(()=>{
@@ -21,18 +22,19 @@ export default function KeychainPilot({lang,aiCopy,open,onBack,children}) {
    .then(async response=>{
     if(!response.ok) throw Error();
     const data=await response.json();
-    if(!controller.signal.aborted) setState(data.enabled===true?'allowed':'locked');
+    if(!controller.signal.aborted){setAccess(data);setState(data.enabled===true?'allowed':'locked');}
    }).catch(()=>{if(!controller.signal.aborted)setState('failed');});
   return ()=>controller.abort();
  },[attempt]);
- const allowed=state==='allowed';
+ const allowed=state==='allowed'&&access?.enabled===true;
+ const badge=access?.pilot?beta:access?.full?({pt:'Módulo ativo',en:'Active',fr:'Actif',es:'Activo'})[lang]:({pt:'Teste grátis',en:'Free trial',fr:'Essai gratuit',es:'Prueba gratis'})[lang];
  const back=useRef(null);
  useEffect(()=>{
   if(open && allowed)back.current?.scrollIntoView({block:'start'});
  },[open,allowed]);
  if(open && allowed) return <>
   <button type="button" ref={back} className={"text-link plaquinha-back "+styles.back} onClick={onBack}>← {aiCopy.title}</button>
-  <Editor lang={lang} title={title} beta={beta}/>
+  <Editor lang={lang} title={title} beta={badge} access={access} onChange={setAccess}/>
  </>;
  if(open && state==='checking') return <p role="status">{loading}</p>;
  return <section className="club-library">
@@ -43,7 +45,7 @@ export default function KeychainPilot({lang,aiCopy,open,onBack,children}) {
    <span className={styles.art} aria-hidden="true">
     <img src="/assets/click-sanctis-chaveiros.webp" alt="" width="900" height="600"/>
    </span>
-   <span className="partner-ai-card-copy"><small>CLICK SANCTIS · {allowed?beta:state==='checking'?loading:state==='failed'?error:soon}</small>
+   <span className="partner-ai-card-copy"><small>CLICK SANCTIS · {allowed?badge:state==='checking'?loading:state==='failed'?error:soon}</small>
     <strong>{title}</strong><span>{description}</span>{allowed&&<b>{action} →</b>}
    </span>
   </button>

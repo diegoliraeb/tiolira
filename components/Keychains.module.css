@@ -54,3 +54,13 @@
 .print input:disabled{background:#eae6dd;cursor:not-allowed}
 .counter[hidden]{display:none}
 .render strong{font-size:15px;text-align:center;color:var(--ink)}
+.pass{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;margin:18px 0;padding:20px;border:1px solid #dcd4b8;border-radius:16px;background:#f8f6e9;color:var(--ink)}
+.pass>div{display:grid;gap:8px}
+.pass>div:first-child{flex:1 1 260px}
+.pass strong{font-size:17px}
+.pass p,.pass label,.pass small{margin:0;font-size:14px;line-height:1.5}
+.pass small,.pass a{color:var(--olive);font-weight:700}
+.pass button{border:none;border-radius:10px;padding:13px 16px;background:var(--olive);color:white;cursor:pointer;font:700 14px/1.35 Arial,sans-serif}
+.pass button:disabled{cursor:default;opacity:.55}
+.pass [role=alert]{width:100%;color:#912f15}
+@container(max-width:620px){.pass>div{width:100%}.pass{padding:16px}}

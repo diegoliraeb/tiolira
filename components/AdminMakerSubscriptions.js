@@ -1,4 +1,5 @@
 'use client';
+import AdminKeychainTerms from './AdminKeychainTerms';
 import AdminManualAnnual from './AdminManualAnnual';
 import AdminCommercialRights from './AdminCommercialRights';
 import AdminAnnualSupport from './AdminAnnualSupport';
@@ -21,6 +22,7 @@ export default function AdminMakerSubscriptions({preview}){
  const all=data?.subscriptions||[],counts=licenseCounts(all),rows=filterMakerLicenses(all,filters),pages=Math.max(1,Math.ceil(rows.length/12)),current=Math.min(page,pages),visible=rows.slice((current-1)*12,current*12);
  return <section className="maker-admin">
   <header className="maker-admin-heading"><div><p className="eyebrow">GESTÃO DE LICENÇAS</p><h1>Licenças Site / MakerWorld</h1><p>Clientes, validade e pagamentos. Tudo em uma lista.</p></div><button className="button outline" disabled={busy||loading||preview} onClick={()=>load().catch(e=>setMessage(e.message))}>{loading?'Atualizando…':'Atualizar lista'}</button></header>
+  <AdminKeychainTerms subscriptions={all} preview={preview}/>
   <AdminManualAnnual preview={preview} onRefresh={load}/>
   <AdminMakerworldLinks data={data?.makerworld} preview={preview} onRefresh={load}/>
   <details className="maker-admin-help"><summary>Assinaturas anuais Asaas</summary><p>Novas compras geram assinatura anual. Clientes que já pagaram podem ter a primeira cobrança agendada para depois da validade paga, por PIX sem débito automático.</p><button className="button outline" disabled={busy||preview} onClick={()=>annualAction()}>Conferir migração anual</button><button className="button outline" disabled={busy||preview} onClick={configureAnnual}>Configurar notificações anuais</button>{migration?.candidates.map(c=><div key={c.memberId} className="maker-history-line"><strong>{c.name||all.find(s=>s.memberId===c.memberId)?.name||'Cliente'}</strong><p>{c.eligible?`Validade paga: ${date(c.validUntil)} · Primeira cobrança: ${c.firstDueDate} · PIX`:c.reason}</p>{c.annual&&<p>Asaas: {c.annual.subscriptionId||c.annual.state} · Próximo vencimento: {c.annual.nextDueDate}</p>}{c.eligible&&<button className="button outline" disabled={busy||preview} onClick={()=>annualAction(c.memberId)}>Agendar renovação anual de {c.name}</button>}</div>)}</details>
