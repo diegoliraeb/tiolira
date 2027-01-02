@@ -5,19 +5,34 @@ import {readRecord} from './store.mjs';
 import {keychains,keychainLayout,normalizeName} from '../lib/keychain-layout.mjs';
 import {xmlMesh,zip} from '../lib/three-mf-archive.mjs';
 
-// Versioned, private library of four closed filament meshes per saint, the
-// matching orthographic renders, extruded Manrope Bold glyphs and A1 PLA profile.
-export const KEYCHAIN_LIBRARY='keychains/print-v1.json';
+// Keep shared glyphs, settings and previews separate from the private solids.
+// A download loads just the chosen saint after the route's pilot access check.
+const root='keychains/print-v2';
+export const KEYCHAIN_LIBRARY=root+'/index.json';
+export function keychainMeshKey(id){
+ if(!keychains.some(model=>model.id===id))throw Object.assign(Error('Santinho inválido.'),{status:400});
+ return root+'/'+id+'.json';
+}
+const unavailable=()=>Object.assign(Error('Moldes indisponíveis.'),{status:503});
+async function unpack(key){
+ const encoded=(await readRecord(key))?.data?.gzip;
+ if(!encoded)throw unavailable();
+ return JSON.parse(gunzipSync(Buffer.from(encoded,'base64'),{maxOutputLength:16*1024*1024}));
+}
 let cached;
 export async function loadKeychains(){
  if(cached)return cached;
- const encoded=(await readRecord(KEYCHAIN_LIBRARY))?.data?.gzip;
- if(!encoded)throw Object.assign(Error('Moldes indisponíveis.'),{status:503});
- const library=JSON.parse(gunzipSync(Buffer.from(encoded,'base64'),{maxOutputLength:16*1024*1024}));
- const glyphs=Object.fromEntries(Object.entries(library.glyphs).map(([ch,{d,w,b,t}])=>[ch,{d,w,b,t}]));
- const renders=Object.fromEntries(keychains.map(({id})=>[id,library[id].render]));
- cached={library,preview:{glyphs,renders}};
+ const {settings,glyphs,renders}=await unpack(KEYCHAIN_LIBRARY);
+ if(!keychains.every(({id})=>renders?.[id]))throw unavailable();
+ const outlines=Object.fromEntries(Object.entries(glyphs).map(([ch,{d,w,b,t}])=>[ch,{d,w,b,t}]));
+ cached={library:{settings,glyphs},preview:{glyphs:outlines,renders}};
  return cached;
+}
+export async function loadKeychainModel(id){
+ const key=keychainMeshKey(id);
+ const [{library},mesh]=await Promise.all([loadKeychains(),unpack(key)]);
+ if(mesh.parts?.length!==4)throw unavailable();
+ return {...library,[id]:mesh};
 }
 
 function raisedName(layout,font){
@@ -81,11 +96,11 @@ export function makeKeychain(library,id,input,blank=false){
 // Use the same signed, privately registered copy that the admin inspector
 // reads for catalog downloads. No personal account fields in the 3MF.
 export async function serveKeychain(member,{saint,name,blank=false},res){
- const {library}=await loadKeychains();
+ const library=await loadKeychainModel(saint);
  const {bytes,filename}=makeKeychain(library,saint,name,blank);
  const model=keychains.find(item=>item.id===saint);
  const product={id:'keychain-'+saint,name:'Chaveiro · '+model.label,collection:'click-sanctis'};
- const file={id:blank?'blank':'named',name:blank?'Base sem nome':'Base personalizada',filePath:'keychains/print-v1/'+saint+'.3mf'};
+ const file={id:blank?'blank':'named',name:blank?'Base sem nome':'Base personalizada',filePath:root+'/'+saint+'.3mf'};
  const copy=await prepareTracedCopy({stream:new Blob([bytes]).stream(),member,product,file});
  try{
   res.setHeader('Content-Type','model/3mf');

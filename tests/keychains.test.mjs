@@ -4,8 +4,9 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {gzipSync,inflateRawSync} from 'node:zlib';
-import {keychainLayout,keychains} from '../lib/keychain-layout.mjs';
-import {KEYCHAIN_LIBRARY} from '../server/keychain-3mf.mjs';
+import {keychainLabels} from '../lib/keychain-labels.mjs';
+import {keychainView,keychainLayout,keychains} from '../lib/keychain-layout.mjs';
+import {KEYCHAIN_LIBRARY,keychainMeshKey} from '../server/keychain-3mf.mjs';
 import {Writable} from 'node:stream';
 import {inspectLocal3mf} from '../lib/three-mf-trace.mjs';
 import {lookupTrace} from '../server/download-traces.mjs';
@@ -57,12 +58,17 @@ test('Keychain previews are private and require both the pilot member and the cu
  assert.equal((await call(pilot,'/moldes')).statusCode,503);
  const mesh={v:[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],t:[[0,2,1],[0,1,3],[1,2,3],[0,3,2]]};
  const glyphs={'Á':{w:.8,b:0,t:1.3,d:'M0 0Z',mesh}};
- const library={settings:{},glyphs};
- for(const {id} of keychains)library[id]={render:'test',parts:Array(4).fill(mesh)};
+ const library={settings:{},glyphs,renders:{}};
+ for(const {id} of keychains)library.renders[id]='test';
+ const solid={gzip:gzipSync(JSON.stringify({parts:Array(4).fill(mesh)})).toString('base64')};
+ await writeRecord(keychainMeshKey('aparecida'),solid,null);
  await writeRecord(KEYCHAIN_LIBRARY,{gzip:gzipSync(JSON.stringify(library)).toString('base64')},null);
  const preview=(await call(pilot,'/moldes')).data;
  assert.equal(preview.glyphs['Á'].mesh,undefined);
  assert.equal(preview.renders.jesus,'test');
+ assert.equal(Object.keys(preview.renders).length,38);
+ assert.equal((await call(pilot,'/3mf',{saint:'dores',blank:true})).statusCode,503);
+ assert.throws(()=>keychainMeshKey('../index'),{status:400});
  for(const patch of [{name:'Á'.repeat(11)},{name:'<img>'},{name:''},{saint:'other'},{name:123}]){
   assert.equal((await call(pilot,'/3mf',{...valid,...patch})).statusCode,400);
  }
@@ -118,8 +124,32 @@ test('The name plate limits characters and physical width without truncating nam
   assert.equal(layout('  A\u0301   iiiiiiii ').letters.length,9);
   assert.ok(layout('iiiiiiiiii').size>=4);
   assert.equal(layout('iiii iii ii').error,'limit');
-  assert.equal(layout('WWWWWWWWWW').error,'long');
+  if(model.id==='sao-jose-dormindo')assert.ok(layout('WWWWWWWWWW').size>=4);
+  else assert.equal(layout('WWWWWWWWWW').error,'long');
   assert.equal(layout('i♥').error,'glyph');
   assert.equal(layout(' ').error,'empty');
  }
+});
+
+test('All 38 keychains have four AMS colors, localized labels and a full preview',()=>{
+ assert.equal(new Set(keychains.map(m=>m.id)).size,38);
+ for(const model of keychains){
+  assert.equal(new Set(model.colors).size,4);
+  assert.ok(model.colors[model.ink]);
+  for(const lang of ['en','es','fr'])assert.ok(keychainLabels(lang)[model.id]);
+  const [x,y,width,height]=keychainView(model);
+  assert.ok(width>=model.width&&height>=model.height&&x<0&&y<0);
+ }
+});
+
+test('Wings do not enlarge the plaque. Sleeping Joseph uses its full horizontal plate',()=>{
+ const font={A:{w:.92,b:0,t:1}};
+ const wide=keychains.find(m=>m.id==='sao-jose-dormindo');
+ const angel=keychains.find(m=>m.id==='sao-miguel');
+ assert.equal(keychainLayout(angel,'AAAAAAAAAA',font).error,'long');
+ const {letters,size}=keychainLayout(wide,'AAAAAAAAAA',font);
+ const left=letters[0].x,right=letters.at(-1).x+font.A.w*size;
+ assert.ok(size>=4&&right-left<=wide.plateWidth-3.2+1e-6);
+ assert.ok(Math.abs((right+left)/2-wide.centerX)<1e-6);
+ assert.ok(Math.abs(letters[0].y+size/2-wide.centerY)<1e-6);
 });

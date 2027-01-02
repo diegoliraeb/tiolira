@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {keychains,keychainLayout,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
+import {keychains,keychainLayout,keychainView,normalizeName,MAX_NAME_LENGTH} from '../lib/keychain-layout.mjs';
 import SaintPicker from './SaintPicker';
 import styles from './Keychains.module.css';
 
@@ -45,6 +45,7 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
  if(!data)return <p role="alert">{messages.error} <button type="button" className="text-link" onClick={()=>{setData(null);retry(n=>n+1)}}>{messages.retry}</button></p>;
  const {glyphs,renders}=data;
  const model=keychains[index];
+ const [left,top,width,height]=keychainView(model);
  const layout=blank?{}:keychainLayout(model,name,glyphs);
  const hint=(lengthHints[lang]||lengthHints.pt).replace('10',String(MAX_NAME_LENGTH));
  const count=normalizeName(name).length;
@@ -88,12 +89,13 @@ export default function KeychainPrint({lang,labels,messages,name,setName}){
    <small>{help}</small>
   </form>
   <div className={styles.render}>
-   <svg viewBox="-22.5 -42 45 84" role="img" aria-label={(labels[model.id]||model.label)+' · '+(blank?withoutName:name)}>
-    <image x="-22.5" y="-42" width="45" height="84" href={imageUrl(renders[model.id])}/>
+   <svg viewBox={[left,top,width,height].join(' ')} role="img" aria-label={(labels[model.id]||model.label)+' · '+(blank?withoutName:name)}>
+    <image x={left} y={top} width={width} height={height} preserveAspectRatio="none" href={imageUrl(renders[model.id])}/>
     <g transform="scale(1 -1)" fill={model.colors[model.ink]}>
      {layout.letters?.map(({ch,x,y},i)=><path key={i} d={glyphs[ch].d} fillRule="evenodd" transform={`translate(${x} ${y}) scale(${layout.size})`}/>)}
     </g>
    </svg>
+   <strong>{labels[model.id]||model.label}</strong>
    <small>{model.width.toFixed(1)} × {model.height.toFixed(1)} × 4.2 mm</small>
   </div>
  </div>;

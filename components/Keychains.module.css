@@ -53,3 +53,4 @@
 .nameLine input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--olive)}
 .print input:disabled{background:#eae6dd;cursor:not-allowed}
 .counter[hidden]{display:none}
+.render strong{font-size:15px;text-align:center;color:var(--ink)}
